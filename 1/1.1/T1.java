@@ -1,8 +1,16 @@
+/**
+ * Trådklass som ärver från Thread.
+ * Skriver ut text en gång per sekund tills tråden antingen pausas eller stoppas.
+ */
 public class T1 extends Thread {
 
     private volatile boolean alive = true;
     private volatile boolean active = true;
 
+    /**
+     * Körs när tråden startas.
+     * Innehåller huvudloopen för tråden.
+     */
     @Override
     public void run() {
         while (alive){
@@ -24,12 +32,20 @@ public class T1 extends Thread {
         }
     }
 
+    /**
+     * Stoppar tråden permanent.
+     */
     public void stopThread(){
         alive = false;
         active = false;
     }
 
-    public void pauseThread(boolean p){
-        active = !p;
+    /**
+     * Pausar eller eller återupptar tråden.
+     * 
+     * @param pause true för paus, false för att fortsätta
+     */
+    public void pauseThread(boolean pause){
+        active = !pause;
     }
 }

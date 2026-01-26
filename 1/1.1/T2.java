@@ -1,8 +1,15 @@
+/**
+ * Trådklass som implementerar Runnable.
+ * Fungerar på samma sätt som T1 men använder Runnable-interface.
+ */
 public class T2 implements Runnable{
     
     private volatile boolean alive = true;
     private volatile boolean active  = true;
 
+    /**
+     * Körs när tråden startas via Thread-objekt
+     */
     @Override
     public void run() {
         while (alive){
@@ -24,12 +31,20 @@ public class T2 implements Runnable{
         }
     }
 
+    /**
+     * Stoppar tråden permanent.
+     */
     public void stopThread(){
         alive = false;
         active = false;
     }
 
-    public void pauseThread(boolean p){
-        active = !p;
+    /**
+     * Pausar eller återuptar tråden.
+     * 
+     * @param pause true för paus, false för att fortsätta
+     */
+    public void pauseThread(boolean pause){
+        active = !pause;
     }
 }
