@@ -1,6 +1,7 @@
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.net.Socket;
 import javax.swing.JFrame;
@@ -45,32 +46,32 @@ public class Client extends JFrame implements Runnable{
         this.host = host;
         this.port = port;
 
-        this.setupUI();
-        this.connect();
+        setupUI();
+        connect();
 
-        this.thread = new Thread(this);
-        this.thread.start();
+        thread = new Thread(this);
+        thread.start();
 
     }
 
     private void setupUI(){
-        this.inputField.addActionListener(new L2());
-        this.chatArea.setEditable(false);
-        this.chatArea.setLineWrap(true);
-        this.getContentPane().add(new JScrollPane(chatArea), BorderLayout.CENTER);
-        this.getContentPane().add(inputField, BorderLayout.SOUTH);
-        this.setLocationRelativeTo(null);
-        this.setSize(400, 200);
-        this.addWindowListener(new L1());
-        this.setVisible(true);
+        inputField.addActionListener(new L2());
+        chatArea.setEditable(false);
+        chatArea.setLineWrap(true);
+        getContentPane().add(new JScrollPane(chatArea), BorderLayout.CENTER);
+        getContentPane().add(inputField, BorderLayout.SOUTH);
+        setLocationRelativeTo(null);
+        setSize(400, 200);
+        addWindowListener(new L1());
+        setVisible(true);
     }
 
     private void connect(){
         try {
-            this.socket = new Socket(host, port);
-            this.setTitle("Connected to: " + host + " - on port: " + port);
-            this.in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
-            this.out = new PrintWriter(socket.getOutputStream(), true);
+            socket = new Socket(host, port);
+            setTitle("Connected to: " + host + " - on port: " + port);
+            in = new BufferedReader(new InputStreamReader(socket.getInputStream(), "ISO-8859-1"));
+            out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), "ISO-8859-1"), true);
         } catch (IOException e) {
             System.out.println("Failed to connect: " + e.toString());
             shutdown();
@@ -81,38 +82,48 @@ public class Client extends JFrame implements Runnable{
     public void run() {
         String message = "";
 
-        while (running){
-            try {
-                message = in.readLine();
-                this.chatArea.append(message + "\n");
-                this.chatArea.setCaretPosition(chatArea.getText().length());
-            } catch (Exception e) {
-                System.out.println("Exeption generated: " + e);
+        try {
+            while (running && (message = in.readLine()) != null){
+                chatArea.append(message + "\n");
+                chatArea.setCaretPosition(chatArea.getText().length());
             }
+            connectionLost();
+        } catch (Exception e) {
+            System.out.println("Exception generated: " + e.toString());
+            connectionLost();
         }
-
     }
 
     public void sendMessage(String message) {
-        this.out.println(message);
+        out.println(message);
         if (message.equals("exit")){
             shutdown();
         }
     }
 
+    private void connectionLost() {
+        chatArea.append("CONNECTION TO SERVER LOST.\nSHUTTING DOWN.\n");
+        try {
+            Thread.sleep(3000);
+        } catch (Exception e) {
+            System.out.print("Connection lost. Thread could not sleep. " + e.toString());
+        }
+        shutdown();
+    }
+
     public void shutdown(){
-        this.running = false;
+        running = false;
         dispose();
 
         try{
-            if (this.out != null) out.close();
-            if (this.in != null) in.close();
-            if (this.socket != null) socket.close();
+            if (out != null) out.close();
+            if (in != null) in.close();
+            if (socket != null) socket.close();
         } catch (IOException e){
             System.out.println("Exception generated: " + e.toString());
         }
 
-        System.exit(1);
+        System.exit(0);
     }
 
     class L1 extends WindowAdapter{
