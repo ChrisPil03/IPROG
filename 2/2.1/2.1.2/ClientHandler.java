@@ -1,0 +1,64 @@
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.io.PrintWriter;
+import java.net.Socket;
+
+public class ClientHandler implements Runnable{
+    
+    private Socket socket;
+    private Server server;
+    private BufferedReader in;
+    private PrintWriter out;
+    private Thread thread;
+
+    public ClientHandler(Socket socket, Server server){
+        this.socket = socket;
+        this.server = server;
+
+        try {
+            in = new BufferedReader(new InputStreamReader(socket.getInputStream(), "ISO-8859-1"));
+            out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), "ISO-8859-1"), true);
+        } catch (IOException e) {
+            System.out.println("FAILED: STREAM SETUP");
+        }
+
+        thread = new Thread(this);
+        thread.start();
+    }
+
+    public Socket getSocket(){
+        return socket;
+    }
+
+    public void send(String message){
+        out.println(message);
+    }
+
+    public void run(){
+        String message;
+
+        try {
+            while ((message = in.readLine()) != null){
+                if (message.equals("exit")) break;
+                server.broadcast(socket, message);
+            }
+        } catch (Exception e) {
+            System.out.println("Run exception generated: " + e.toString());
+        }
+
+        cleanup();
+        server.removeClient(this);
+    }
+
+    private void cleanup(){
+        try {
+            if (out != null) out.close();
+            if (in != null) in.close();
+            if (socket != null) socket.close();
+        } catch (Exception e) {
+            System.out.println("Cleanup exception generated: " + e.toString());
+        }
+    }
+}
