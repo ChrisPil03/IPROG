@@ -104,7 +104,7 @@ public class Client extends JFrame implements Runnable{
             out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), "ISO-8859-1"), true);
         } catch (IOException e) {
             System.out.println("Failed to connect: " + e.toString());
-            shutdown();
+            shutdown(1);
         }
     }
 
@@ -137,7 +137,7 @@ public class Client extends JFrame implements Runnable{
     public void sendMessage(String message) {
         out.println(message);
         if (message.equals("exit")){
-            shutdown();
+            shutdown(0);
         }
     }
 
@@ -152,14 +152,17 @@ public class Client extends JFrame implements Runnable{
         } catch (Exception e) {
             System.out.print("Connection lost. Thread could not sleep. " + e.toString());
         }
-        shutdown();
+        shutdown(1);
     }
 
     /**
      * Utför en säker nedstängning av applikationen genom att stänga strömmar,
      * socketen och frigöra fönsterresurser.
+     * 
+     * @param status Exit-statuskoden som skickas till operativsystemet
+     *               (0 för normal anslutning, 1 för annat fall).
      */
-    public void shutdown(){
+    public void shutdown(int status){
         running = false;
         dispose();
 
@@ -171,7 +174,7 @@ public class Client extends JFrame implements Runnable{
             System.out.println("Exception generated: " + e.toString());
         }
 
-        System.exit(0);
+        System.exit(status);
     }
 
     /**
@@ -180,7 +183,7 @@ public class Client extends JFrame implements Runnable{
      */
     class L1 extends WindowAdapter{
         public void windowClosing(WindowEvent e){
-            Client.this.shutdown();
+            Client.this.shutdown(0);
         }
 
         public void windowClosed(WindowEvent e){
