@@ -14,6 +14,14 @@ import java.awt.event.ActionListener;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 
+/**
+ * Client-klass för uppgift 2.1.1.
+ * Hanterar en socket-anslutning till en server och tillhandalhåller ett
+ * grafiskt användargränssnitt för att skicka och ta emot chattmeddelanden.
+ * 
+ * @author Chris Pilegård
+ */
+
 public class Client extends JFrame implements Runnable{
 
     private final String host;
@@ -28,6 +36,13 @@ public class Client extends JFrame implements Runnable{
     private JTextArea chatArea = new JTextArea();
     private JTextField inputField = new JTextField();
 
+    /**
+     * Startpunk för applikationen.
+     * Läser in host och port från kommandoradsargument om de finns,
+     * annars används standardvärden (lokalhost:2000)
+     * 
+     * @param args Kommandoradsargument (index 0: host, index 1: port).
+     */
     public static void main(String[] args){
         String host = "127.0.0.1";
         int port = 2000;
@@ -42,6 +57,13 @@ public class Client extends JFrame implements Runnable{
       new Client(host, port);
     }
 
+    /**
+     * Konstruerar en ny klient, sätter upp användargränssnittet,
+     * ansluter till servern och startar lyssnartråden.
+     * 
+     * @param host Adress till sevrvern.
+     * @param port Portnummret som servern lyssnar på.
+     */
     public Client(String host, int port){
         this.host = host;
         this.port = port;
@@ -54,6 +76,10 @@ public class Client extends JFrame implements Runnable{
 
     }
 
+    /**
+     * Initierar det grafiska användargränssnittet, konfigurerar fönsterinställningar
+     * och lägger till händelselyssnare för komponenterna.
+     */
     private void setupUI(){
         inputField.addActionListener(new L2());
         chatArea.setEditable(false);
@@ -66,6 +92,10 @@ public class Client extends JFrame implements Runnable{
         setVisible(true);
     }
 
+    /**
+     * Upprättar en nätverksanslutning till servern via socket.
+     * Initierar in- och utströmmar med teckenkod ISO-8859-1.
+     */
     private void connect(){
         try {
             socket = new Socket(host, port);
@@ -78,6 +108,10 @@ public class Client extends JFrame implements Runnable{
         }
     }
 
+    /**
+     * Klientens huvudloop som körs i en separat tråd.
+     * Läser inkommande meddelanden från servern och skriver ut dem i chattfönstret.
+     */
     @Override
     public void run() {
         String message = "";
@@ -94,6 +128,12 @@ public class Client extends JFrame implements Runnable{
         }
     }
 
+    /**
+     * Skickar ett textmeddelande till server via utstömmen.
+     * Om meddelandet är "exit" påbörjas kontrollerad nedstängning.
+     * 
+     * @param message Texten som ska skickas
+     */
     public void sendMessage(String message) {
         out.println(message);
         if (message.equals("exit")){
@@ -101,6 +141,10 @@ public class Client extends JFrame implements Runnable{
         }
     }
 
+    /**
+     * Hanterar oväntade avbrott i anslutningen.
+     * Informerar användaren och väntar en kort stund innan programmet stängs ner.
+     */
     private void connectionLost() {
         chatArea.append("CONNECTION TO SERVER LOST.\nSHUTTING DOWN.\n");
         try {
@@ -111,6 +155,10 @@ public class Client extends JFrame implements Runnable{
         shutdown();
     }
 
+    /**
+     * Utför en säker nedstängning av applikationen genom att stänga strömmar,
+     * socketen och frigöra fönsterresurser.
+     */
     public void shutdown(){
         running = false;
         dispose();
@@ -126,6 +174,10 @@ public class Client extends JFrame implements Runnable{
         System.exit(0);
     }
 
+    /**
+     * Intern klass för att hantera fönsterhändelser.
+     * Ser till att programmet stängs ner korrekt när användaren stänger fönstret.
+     */
     class L1 extends WindowAdapter{
         public void windowClosing(WindowEvent e){
             Client.this.shutdown();
@@ -136,6 +188,10 @@ public class Client extends JFrame implements Runnable{
         }
     }
 
+    /**
+     * Intern klass för att hantera händelser i textfältet.
+     * Skickar texten till server när användaren trycker på Enter.
+     */
     class L2 implements ActionListener {
         public void actionPerformed(ActionEvent e){
             Client.this.sendMessage(Client.this.inputField.getText());
@@ -143,4 +199,3 @@ public class Client extends JFrame implements Runnable{
         }
     }
 }
-
