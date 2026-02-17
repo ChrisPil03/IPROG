@@ -17,23 +17,27 @@ public class ClientHandler implements Runnable{
         this.socket = socket;
         this.server = server;
 
+        setupStreams();
+
+        thread = new Thread(this);
+        thread.start();
+    }
+
+    private void setupStreams(){
         try {
             in = new BufferedReader(new InputStreamReader(socket.getInputStream(), "ISO-8859-1"));
             out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), "ISO-8859-1"), true);
         } catch (IOException e) {
             System.out.println("FAILED: STREAM SETUP");
         }
-
-        thread = new Thread(this);
-        thread.start();
     }
 
     public Socket getSocket(){
         return socket;
     }
 
-    public void send(String message){
-        out.println(message);
+    public void send(Socket sender, String message){
+        out.println(sender.getInetAddress().getHostName() + ": " + message);
     }
 
     public void run(){
@@ -41,7 +45,7 @@ public class ClientHandler implements Runnable{
 
         try {
             while ((message = in.readLine()) != null){
-                if (message.equals("exit")) break;
+                if (message.equalsIgnoreCase("exit")) break;
                 server.broadcast(socket, message);
             }
         } catch (Exception e) {

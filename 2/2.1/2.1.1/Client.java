@@ -136,17 +136,19 @@ public class Client extends JFrame implements Runnable{
      */
     public void sendMessage(String message) {
         out.println(message);
-        if (message.equals("exit")){
+        if (message.equalsIgnoreCase("exit")){
             shutdown(0);
         }
     }
 
     /**
      * Hanterar oväntade avbrott i anslutningen.
-     * Informerar användaren och väntar en kort stund innan programmet stängs ner.
+     * Informerar användaren, stänger av input-fältet och
+     * väntar en kort stund innan programmet stängs ner.
      */
     private void connectionLost() {
         chatArea.append("CONNECTION TO SERVER LOST.\nSHUTTING DOWN.\n");
+        inputField.setEnabled(false);
         try {
             Thread.sleep(3000);
         } catch (Exception e) {
