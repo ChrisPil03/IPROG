@@ -12,6 +12,15 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
 
+/**
+ * Server-klass för uppgift 2.1.2
+ * En flertrådad serverklass som hanterar inkommande klientanslutningar via TCP.
+ * Klassen tillhandahåller ett grafiskt gränssnitt för att logga händelser
+ * och hanterar vidarsändningar av meddelanden till alla anslutningar.
+ * 
+ * @author Chris Pilegård
+ */
+
 public class Server extends JFrame implements Runnable {
 
     private final int port;
@@ -20,11 +29,20 @@ public class Server extends JFrame implements Runnable {
     private Vector<ClientHandler> clientVector = new Vector<ClientHandler>();
     private JTextArea logArea = new JTextArea();
 
+    /**
+     * Startpunkt för applikationen.
+     * 
+     * @param args Kommandoradsargument, där det första argumentet kan vara portnummret.
+     */
     public static void main(String[] args){
         int port = (args.length > 0) ? Integer.parseInt(args[0]) : 2000;
         new Server(port);
     }
 
+    /**
+     * Skapar en ny serverinstans och initierar gränsnittet samt nätverkslyssnare.
+     * @param port Den port som servern ska lyssna på.
+     */
     public Server(int port){
         this.port = port;
 
@@ -32,6 +50,9 @@ public class Server extends JFrame implements Runnable {
         startServer();
     }
 
+    /**
+     * Konfigurerar det grafiska gränssnittet.
+     */
     private void setupUI(){
         logArea.setEditable(false);
         getContentPane().add(new JScrollPane(logArea), BorderLayout.CENTER);
@@ -41,6 +62,10 @@ public class Server extends JFrame implements Runnable {
         setVisible(true);
     }
 
+    /**
+     * Initierar ServerSocket och startar lyssnartråden.
+     * Vid fel stängs applikationen ner efter en kort paus.
+     */
     private void startServer(){
         try {
             serverSocket = new ServerSocket(port);
@@ -59,6 +84,9 @@ public class Server extends JFrame implements Runnable {
         }
     }
 
+    /**
+     * Serverns huvudloop som väntar på och accepterar inkommande klientanslutningar.
+     */
     @Override
     public void run(){
         while (true){
@@ -71,6 +99,11 @@ public class Server extends JFrame implements Runnable {
         }
     }
 
+    /**
+     * Registrerar en ny klient, skapar en hanterare för den och informerar övriga klienter
+     * om anslutningen.
+     * @param client Socket-anslutningen till den nya klienten.
+     */
     private synchronized void addClient(Socket client){
         broadcast(client, "CLIENT CONNECTED: " + getHost(client));
         ClientHandler ch = new ClientHandler(client, this);
@@ -78,12 +111,21 @@ public class Server extends JFrame implements Runnable {
         updateTitle();
     }
 
+    /**
+     * Tar bort en klient från listan över aktiva anslutningar och informerar övriga klienter.
+     * @param ch Den ClientHandler som ska tas bort.
+     */
     public synchronized void removeClient(ClientHandler ch){
         clientVector.remove(ch);
         broadcast(ch.getSocket(), "CLIENT DISCONNECTED: " + getHost(ch.getSocket()));
         updateTitle();
     }
 
+    /**
+     * Skickar ett meddelande till alla anslutna klienter och loggar det i serverns fönster.
+     * @param sender Den socket som skickade meddelandet.
+     * @param message MeddelandeTexten som ska skickas.
+     */
     public synchronized void broadcast(Socket sender, String message){
         String line = sender.getInetAddress().getHostName() + ": " + message;
         logMessage(line);
@@ -92,6 +134,9 @@ public class Server extends JFrame implements Runnable {
         }
     }
 
+    /**
+     * Uppdaterar fönstrets titelrad med aktuell status och antal anslutna klienter.
+     */
     private void updateTitle() {
         try {
             setTitle("SERVER: " + getHost(serverSocket) + " PORT: " + port + " CLIENTS: " + clientVector.size());
@@ -100,14 +145,28 @@ public class Server extends JFrame implements Runnable {
         }
     }
 
+    /**
+     * Lägger till ett meddelande i loggfönstret på ett trådsäkert sätt.
+     * @param message Texten som ska loggas.
+     */
     private void logMessage(String message) {
         SwingUtilities.invokeLater(() -> logArea.append(message + "\n"));
     }
 
+    /**
+     * Hämtar värdnamnet för en given Socket.
+     * @param socket Socketen att kontrollera.
+     * @return Värdnamnet som en sträng.
+     */
     private String getHost(Socket socket){
         return socket.getInetAddress().getHostName();
     }
 
+    /**
+     * Hämtar serverns lokala värdnamn.
+     * @param ss ServerSocketen som används.
+     * @return Serverns värdnamn.
+     */
     private String getHost(ServerSocket ss){
         try {
             ss.getInetAddress();
@@ -117,6 +176,10 @@ public class Server extends JFrame implements Runnable {
         }
     }
 
+    /**
+     * Avslutar programmet och stänger fönstret.
+     * @param status Exit-statuskod
+     */
     public void shutdown(int status){
         dispose();
         System.exit(status);
