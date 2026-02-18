@@ -1,21 +1,18 @@
 import java.awt.BorderLayout;
-import java.awt.Point;
+import java.awt.Color;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
-import java.net.DatagramPacket;
-import java.net.DatagramSocket;
-import java.net.InetAddress;
-import java.net.SocketException;
-import java.net.UnknownHostException;
+import javax.swing.JButton;
+import javax.swing.JColorChooser;
 import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JSlider;
 
 public class Draw extends JFrame {
     private Paper paper;
-    private DatagramSocket socket;
-    private InetAddress remoteHost;
-    private int remotePort;
+    private UdpPeer peer;
     private int myPort;
-    private Thread receiver;
 
     public static void main(String[] args) throws Exception{
         if (args.length != 3){
@@ -31,51 +28,48 @@ public class Draw extends JFrame {
     }
     
     public Draw(int myPort, String remoteHost, int remotePort){
-        try {
-            socket = new DatagramSocket(myPort);
-        } catch (SocketException e) {
-            System.out.println("Failed to listen to port");
-            System.exit(1);
-        }
-        try {
-            this.remoteHost = InetAddress.getByName(remoteHost);
-        } catch (UnknownHostException e) {
-            System.out.println("Failed to covert string remote host to InetAdress");
-            System.exit(1);
-        }
-        this.remotePort = remotePort;
         this.myPort = myPort;
+        peer = new UdpPeer(myPort, remoteHost, remotePort);
+        paper = new Paper(peer);
+        peer.setPaper(paper);
 
         setupUI();
-        startReceiver();
     }
 
     private void setupUI(){
-        paper = new Paper(this);
+        setLayout(new BorderLayout());
         getContentPane().add(paper, BorderLayout.CENTER);
+
+        JPanel controls = new JPanel();
+        JButton colorButton = new JButton("Choose color");
+        colorButton.addActionListener(e -> {
+            Color selected = JColorChooser.showDialog(this, "Select Brush Color", paper.getCurrentColor());
+            if (selected != null && paper != null){
+                paper.setCurrentColor(selected);
+            }
+        });
+
+        JSlider sizeSlider = new JSlider(1, 20, 4);
+        sizeSlider.setMajorTickSpacing(5);
+        sizeSlider.setPaintTicks(true);
+        sizeSlider.setPaintLabels(true);
+
+        sizeSlider.addChangeListener(e -> {
+            if (paper != null){
+                paper.setBrushSize(sizeSlider.getValue());
+            }
+        });
+
+        controls.add(colorButton);
+        controls.add(new JLabel("Brush Size:"));
+        controls.add(sizeSlider);
+        getContentPane().add(controls, BorderLayout.NORTH);
+
         setTitle(getMyTitle());
         setSize(640, 480);
         setLocationRelativeTo(null);
         addWindowListener(new L1());
         setVisible(true);
-    }
-
-    private void startReceiver(){
-        receiver = new Thread(new UdpReceiver(socket, paper));
-        receiver.start();
-    }
-
-    public void sendPoint(Point point){
-        try {
-            String message = point.x + " " + point.y;
-            byte[] data = message.getBytes("UTF-8");
-
-            DatagramPacket packet = new DatagramPacket(data, data.length, remoteHost, remotePort);
-            socket.send(packet);
-
-        } catch (Exception e) {
-            System.out.println("Send failed");
-        }
     }
 
     private String getMyTitle(){

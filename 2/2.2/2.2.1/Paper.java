@@ -8,35 +8,55 @@ import java.util.HashSet;
 import javax.swing.JPanel;
 
 public class Paper extends JPanel{
-    private HashSet<Point> points = new HashSet<>();
-    private Draw draw;
+    private HashSet<BrushStroke> brushStrokePoints = new HashSet<>();
+    private UdpPeer peer;
 
-    public Paper(Draw draw){
-        this.draw = draw;
+    private Color currentColor = Color.BLACK;
+    private int brushSize = 4;
+
+    public Paper(UdpPeer peer){
+        this.peer = peer;
 
         setBackground(Color.white);
         addMouseListener(new L1());
         addMouseMotionListener(new L2());
     }
 
-    public void paintComponent(Graphics graphics){
+    protected void paintComponent(Graphics graphics){
         super.paintComponent(graphics);
-        graphics.setColor(Color.black);
 
-        for (Point point : points){
-            graphics.fillOval(point.x, point.y, 2, 2);
+        for (BrushStroke bsp : brushStrokePoints){
+            graphics.setColor(bsp.getColor());
+            graphics.fillOval(bsp.getX(), bsp.getY(), bsp.getSize(), bsp.getSize());
         }
     }
 
     private void addLocalPoint(Point p) {
-        points.add(p);
+        BrushStroke bs = new BrushStroke(p.x, p.y, brushSize, currentColor);
+        brushStrokePoints.add(bs);
         repaint();
-        draw.sendPoint(p);
+        peer.send(bs);
     }
 
-    public void addRemotePoint(Point p) {
-        points.add(p);
+    public void addRemotePoint(BrushStroke bs) {
+        brushStrokePoints.add(bs);
         repaint();
+    }
+
+    public void setCurrentColor(Color color){
+        currentColor = color;
+    }
+
+    public Color getCurrentColor(){
+        return currentColor;
+    }
+
+    public void setBrushSize(int size){
+        brushSize = size;
+    }
+
+    public int getBrushSize(){
+        return brushSize;
     }
 
     class L1 extends MouseAdapter{
