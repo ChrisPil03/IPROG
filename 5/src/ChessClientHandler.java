@@ -26,29 +26,33 @@ public class ChessClientHandler implements Runnable{
 
     private void setupStreams(){
         try {
-            in = new BufferedReader(new InputStreamReader(socket.getInputStream(), "UTF-8"));
-            out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), "UTF-8"), true);
+            in = new BufferedReader(new InputStreamReader(socket.getInputStream(), "ISO-8859-1"));
+            out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), "ISO-8859-1"), true);
         } catch (IOException e) {
             System.out.println("FAILED: STREAM SETUP - " + e.toString());
         }
     }
 
     @Override
-    public void run(){
+    public void run() {
         try {
+            // First message is always the player's name
             playerName = in.readLine();
             server.logMessage("Player joined: " + playerName);
-            
+ 
+            // Notify server name is known - triggers lobby pairing
+            server.playerReady(this);
+ 
             String message;
             while ((message = in.readLine()) != null) {
-                if (session != null){
+                if (session != null) {
                     session.handleMessage(this, message);
                 }
             }
         } catch (Exception e) {
             System.out.println("Handler exception: " + e.toString());
         }
-
+ 
         cleanup();
         server.removeClient(this);
         if (session != null) session.playerDisconnected(this);

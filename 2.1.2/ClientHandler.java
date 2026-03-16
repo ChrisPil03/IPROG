@@ -77,6 +77,7 @@ public class ClientHandler implements Runnable{
                 server.broadcast(socket, message);
             }
         } catch (Exception e) {
+            e.printStackTrace();
             System.out.println("Run exception generated: " + e.toString());
         }
 

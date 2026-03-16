@@ -5,6 +5,8 @@ import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.Vector;
+import javax.net.ssl.SSLServerSocket;
+import javax.net.ssl.SSLServerSocketFactory;
 import javax.swing.JFrame;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
@@ -44,14 +46,31 @@ public class ChessServer extends JFrame implements Runnable{
 
     private void startServer(){
         try {
-            serverSocket = new ServerSocket(port);
-            updateTitle();
-            logMessage("Server started on port " + port);
-            thread = new Thread(this);
-            thread.start();
+            serverSocket = createSSLServerSocket();
+            logMessage("SSL server started on port " + port);
+
         } catch (Exception e) {
-            logMessage("FAILED TO START SERVER: " + e.toString());
+            logMessage("SSL not available (" + e.toString() + "), using plain socket.");
+            try {
+                serverSocket = new ServerSocket(port);
+                logMessage("Plain server started on port " + port);
+            } catch (IOException ex) {
+                logMessage("FAILED TO START SERVER: " + e.toString());
+                return;
+            }
         }
+        updateTitle();
+        thread = new Thread(this);
+        thread.start();
+    }
+
+    private SSLServerSocket createSSLServerSocket() throws Exception {
+        SSLServerSocketFactory factory = (SSLServerSocketFactory) SSLServerSocketFactory.getDefault();
+        SSLServerSocket sslSocket = (SSLServerSocket) factory.createServerSocket(port);
+ 
+        sslSocket.setNeedClientAuth(false);
+ 
+        return sslSocket;
     }
 
     @Override
@@ -67,32 +86,10 @@ public class ChessServer extends JFrame implements Runnable{
         }
     }
 
-    private synchronized void addClient(Socket socket){
+    private synchronized void addClient(Socket socket) {
         ChessClientHandler handler = new ChessClientHandler(socket, this);
         clientVector.add(handler);
-        setTitle("ChessServer - port: " + port + " - clients: " + clientVector.size());
-        logMessage("Player joined: " + handler.getPlayerName());
-
-        if (waitingPlayer == null){
-            waitingPlayer = handler;
-            handler.sendMessage("WAITING");
-            logMessage("Player waiting for opponent.");
-        } else{
-            ChessClientHandler white = waitingPlayer;
-            ChessClientHandler black = handler;
-            waitingPlayer = null;
-
-            GameSession session = new GameSession(white, black);
-            white.setSession(session);
-            black.setSession(session);
-
-            white.sendMessage("START WHITE " + black.getPlayerName());
-            black.sendMessage("START BLACK " + white.getPlayerName());
-
-            session.start();
-
-            logMessage("Game started: " + white.getPlayerName() + " vs " + black.getPlayerName());
-        }
+        updateTitle();
     }
     
     public synchronized void removeClient(ChessClientHandler handler){
@@ -100,6 +97,29 @@ public class ChessServer extends JFrame implements Runnable{
         if (waitingPlayer == handler) waitingPlayer = null;
         updateTitle();
         logMessage("Client disconnected: " + handler.getPlayerName());
+    }
+
+    public synchronized void playerReady(ChessClientHandler handler) {
+        logMessage("Player ready: " + handler.getPlayerName());
+ 
+        if (waitingPlayer == null) {
+            waitingPlayer = handler;
+            handler.sendMessage(Protocol.WAITING.name());
+            logMessage("Player waiting for opponent.");
+        } else {
+            ChessClientHandler white = waitingPlayer;
+            ChessClientHandler black = handler;
+            waitingPlayer = null;
+ 
+            GameSession session = new GameSession(white, black);
+            white.setSession(session);
+            black.setSession(session);
+ 
+            white.sendMessage(Protocol.START.name() + " " + Protocol.WHITE + " " + black.getPlayerName());
+            black.sendMessage(Protocol.START.name() + " " + Protocol.BLACK + " " + white.getPlayerName());
+ 
+            logMessage("Game started: " + white.getPlayerName() + " vs " + black.getPlayerName());
+        }
     }
 
     public void logMessage(String message){

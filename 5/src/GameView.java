@@ -11,14 +11,18 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
+import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+
 import java.awt.event.MouseEvent;
 
 public class GameView extends JPanel{
@@ -27,11 +31,17 @@ public class GameView extends JPanel{
     private static final Color LIGHT = new Color(240, 217,181);
     private static final Color DARK = new Color(181, 136, 99);
     private static final Color HIGHLIGHT = new Color(247, 247, 105, 180);
+    private static final Color LEGAL_MOVE = new Color(0, 180, 0, 120);
+    private static final Color LEGAL_CAP = new Color(200, 0, 0, 120);
+    private static final Color LABEL_BG   = new Color(100, 70, 40);
+    private static final Font  TIMER_FONT = new Font("Monospaced", Font.BOLD, 18);
 
     private final ChessClient client;
     private final boolean isWhite;
 
     private final SquarePanel[][] squares = new SquarePanel[8][8];
+    private int[][] currentBoard = new int[8][8];
+    private ChessBoard localBoard = new ChessBoard();
     private int[][] pendingBoard = new int[8][8];
     private int pendingRow = 0;
 
@@ -43,11 +53,24 @@ public class GameView extends JPanel{
     private JTextArea chatArea;
     private BufferedImage spriteSheet;
 
+    private DefaultListModel<String> moveListModel = new DefaultListModel<>();
+    private JList<String> historyList;
+    private int fullMoveNumber = 1;
+    private boolean whiteMovedThisTurn = false;
+
+    private JLabel whiteTimerLabel;
+    private JLabel blackTimerLabel;
+    private int whiteSeconds;
+    private int blackSeconds;
+    private javax.swing.Timer swingTimer;
+    private static final int TIMER_SECONDS = 10 * 60;
+
     public GameView(ChessClient client, boolean isWhite) {
         this.client  = client;
         this.isWhite = isWhite;
         loadSpriteSheet();
         buildUI();
+        initTimer();
     }
 
     private void loadSpriteSheet() {
@@ -62,39 +85,86 @@ public class GameView extends JPanel{
         setLayout(new BorderLayout(8, 8));
         setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
  
-        // --- Chess board ---
-        JPanel boardPanel = new JPanel(new GridLayout(8, 8));
-        boardPanel.setPreferredSize(new Dimension(SQUARE_SIZE * 8, SQUARE_SIZE * 8));
+        add(buildBoardSection(), BorderLayout.CENTER);
+        add(buildRightPanel(),   BorderLayout.EAST);
+    }
+
+    private JPanel buildBoardSection() {
+        JPanel wrapper = new JPanel(new BorderLayout(0, 4));
  
-        // If player is black, flip the board so black pieces are at bottom
+        // Inner grid of squares - size is set dynamically by ScalingBoardPanel
+        JPanel boardGrid = new JPanel(new GridLayout(8, 8));
+        boardGrid.setOpaque(false);
+ 
         if (isWhite) {
             for (int row = 7; row >= 0; row--)
                 for (int col = 0; col < 8; col++)
-                    boardPanel.add(createSquare(row, col));
+                    boardGrid.add(createSquare(row, col));
         } else {
             for (int row = 0; row < 8; row++)
                 for (int col = 7; col >= 0; col--)
-                    boardPanel.add(createSquare(row, col));
+                    boardGrid.add(createSquare(row, col));
         }
+ 
+        // ScalingBoardPanel: always square, fills available space proportionally
+        JPanel scalingBoard = new JPanel(null) {
+            @Override
+            public void doLayout() {
+                int size = Math.min(getWidth(), getHeight()); // largest square that fits
+                int x    = (getWidth()  - size) / 2;
+                int y    = (getHeight() - size) / 2;
+                boardGrid.setBounds(x, y, size, size);
+ 
+                // Resize each SquarePanel so coordinates scale with the board
+                int sq = size / 8;
+                for (int r = 0; r < 8; r++)
+                    for (int c = 0; c < 8; c++)
+                        squares[r][c].setCurrentSize(sq);
+            }
+        };
+        scalingBoard.setBackground(LABEL_BG);
+        scalingBoard.add(boardGrid);
  
         statusLabel = new JLabel("Waiting for game to start...", SwingConstants.CENTER);
         statusLabel.setFont(new Font("SansSerif", Font.BOLD, 14));
  
-        JPanel leftSection = new JPanel(new BorderLayout(5, 5));
-        leftSection.add(boardPanel,   BorderLayout.CENTER);
-        leftSection.add(statusLabel,  BorderLayout.SOUTH);
+        wrapper.add(scalingBoard, BorderLayout.CENTER);
+        wrapper.add(statusLabel,  BorderLayout.SOUTH);
+        return wrapper;
+    }
  
-        // --- Chat panel ---
+    /**
+     * Right panel: opponent timer on top, move history in middle, chat, own timer at bottom.
+     * Uses BorderLayout so the history+chat fill available space naturally.
+     */
+    private JPanel buildRightPanel() {
+        // Timer labels
+        // For white: opponent = black timer on top, own = white timer on bottom
+        // For black: opponent = white timer on top, own = black timer on bottom
+        whiteTimerLabel = makeTimerLabel("White");
+        blackTimerLabel = makeTimerLabel("Black");
+ 
+        JLabel opponentTimer = isWhite ? blackTimerLabel : whiteTimerLabel;
+        JLabel ownTimer      = isWhite ? whiteTimerLabel : blackTimerLabel;
+ 
+        // Move history - keep reference to list so we can auto-scroll
+        JList<String> moveList = new JList<>(moveListModel);
+        moveList.setFont(new Font("Monospaced", Font.PLAIN, 12));
+        historyList = moveList; // save reference for auto-scroll in addMoveToHistory
+        JScrollPane moveScroll = new JScrollPane(moveList);
+        moveScroll.setBorder(BorderFactory.createTitledBorder("Move history"));
+        moveScroll.setPreferredSize(new Dimension(220, 150));
+ 
+        // Chat
         chatArea = new JTextArea();
         chatArea.setEditable(false);
         chatArea.setLineWrap(true);
         chatArea.setWrapStyleWord(true);
         JScrollPane chatScroll = new JScrollPane(chatArea);
-        chatScroll.setPreferredSize(new Dimension(220, 0));
+        chatScroll.setBorder(BorderFactory.createTitledBorder("Chat"));
  
         JTextField chatInput = new JTextField();
         JButton    sendBtn   = new JButton("Send");
- 
         ActionListener sendAction = e -> {
             String text = chatInput.getText().trim();
             if (!text.isEmpty()) {
@@ -105,26 +175,89 @@ public class GameView extends JPanel{
         sendBtn.addActionListener(sendAction);
         chatInput.addActionListener(sendAction);
  
-        JPanel chatBottom = new JPanel(new BorderLayout(4, 0));
-        chatBottom.add(chatInput, BorderLayout.CENTER);
-        chatBottom.add(sendBtn,   BorderLayout.EAST);
+        JPanel chatInputPanel = new JPanel(new BorderLayout(4, 0));
+        chatInputPanel.add(chatInput, BorderLayout.CENTER);
+        chatInputPanel.add(sendBtn,   BorderLayout.EAST);
  
-        JPanel chatPanel = new JPanel(new BorderLayout(5, 5));
-        chatPanel.add(new JLabel("Chat"), BorderLayout.NORTH);
-        chatPanel.add(chatScroll,          BorderLayout.CENTER);
-        chatPanel.add(chatBottom,          BorderLayout.SOUTH);
+        // Middle section: history on top, chat below, using BorderLayout
+        JPanel middlePanel = new JPanel(new BorderLayout(0, 4));
+        middlePanel.add(moveScroll, BorderLayout.NORTH);
+        middlePanel.add(chatScroll, BorderLayout.CENTER);
+        middlePanel.add(chatInputPanel, BorderLayout.SOUTH);
  
-        add(leftSection, BorderLayout.CENTER);
-        add(chatPanel,   BorderLayout.EAST);
+        // Wrap timers in fixed-height panels
+        JPanel opponentTimerPanel = wrapTimer(opponentTimer);
+        JPanel ownTimerPanel      = wrapTimer(ownTimer);
+ 
+        // Assemble right panel with BorderLayout
+        JPanel panel = new JPanel(new BorderLayout(0, 6));
+        panel.setPreferredSize(new Dimension(230, 0));
+        panel.setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 0));
+        panel.add(opponentTimerPanel, BorderLayout.NORTH);
+        panel.add(middlePanel,        BorderLayout.CENTER);
+        panel.add(ownTimerPanel,      BorderLayout.SOUTH);
+ 
+        return panel;
     }
  
-    /**
-     * Skapar en SquarePanel för given rad och kolumn.
-     */
-    private SquarePanel createSquare(int row, int col) {
-        SquarePanel sq = new SquarePanel(row, col);
-        squares[row][col] = sq;
-        return sq;
+    private JLabel makeTimerLabel(String colorName) {
+        JLabel lbl = new JLabel(colorName + ":  " + formatTime(TIMER_SECONDS), SwingConstants.CENTER);
+        lbl.setFont(TIMER_FONT);
+        lbl.setOpaque(true);
+        lbl.setBackground(Color.DARK_GRAY);
+        lbl.setForeground(Color.WHITE);
+        lbl.setPreferredSize(new Dimension(220, 36));
+        return lbl;
+    }
+ 
+    private JPanel wrapTimer(JLabel lbl) {
+        JPanel p = new JPanel(new BorderLayout());
+        p.add(lbl, BorderLayout.CENTER);
+        return p;
+    }
+
+    private void initTimer() {
+        whiteSeconds = TIMER_SECONDS;
+        blackSeconds = TIMER_SECONDS;
+ 
+        // Swing timer ticks every second
+        swingTimer = new Timer(1000, e -> tickTimer());
+    }
+
+    private void tickTimer() {
+        if (myTurn) {
+            if (isWhite) {
+                whiteSeconds--;
+                if (whiteSeconds <= 0) { whiteSeconds = 0; swingTimer.stop(); timeIsOut(); }
+                whiteTimerLabel.setText("White:  " + formatTime(whiteSeconds));
+            } else {
+                blackSeconds--;
+                if (blackSeconds <= 0) { blackSeconds = 0; swingTimer.stop(); timeIsOut(); }
+                blackTimerLabel.setText("Black:  " + formatTime(blackSeconds));
+            }
+        } else {
+            if (isWhite) {
+                blackSeconds--;
+                if (blackSeconds <= 0) { blackSeconds = 0; swingTimer.stop(); }
+                blackTimerLabel.setText("Black:  " + formatTime(blackSeconds));
+            } else {
+                whiteSeconds--;
+                if (whiteSeconds <= 0) { whiteSeconds = 0; swingTimer.stop(); }
+                whiteTimerLabel.setText("White:  " + formatTime(whiteSeconds));
+            }
+        }
+    }
+
+    private void timeIsOut() {
+        statusLabel.setText("Time's up! You lost on time.");
+        gameOver = true;
+        myTurn   = false;
+    }
+
+    private String formatTime(int totalSeconds) {
+        int minutes = totalSeconds / 60;
+        int seconds = totalSeconds % 60;
+        return String.format("%02d:%02d", minutes, seconds);
     }
 
     public void startBoardUpdate() {
@@ -141,10 +274,37 @@ public class GameView extends JPanel{
     
     public void finishBoardUpdate() {
         SwingUtilities.invokeLater(() -> {
-            for (int r = 0; r < 8; r++)
-                for (int c = 0; c < 8; c++)
+            for (int r = 0; r < 8; r++) {
+                for (int c = 0; c < 8; c++) {
+                    currentBoard[r][c] = pendingBoard[r][c];
                     squares[r][c].setPiece(cropPiece(pendingBoard[r][c]));
+                }
+            }
+            localBoard = new ChessBoard(currentBoard);
             repaint();
+        });
+    }
+
+    public void addMoveToHistory(String move, boolean movedByWhite) {
+        SwingUtilities.invokeLater(() -> {
+            if (movedByWhite) {
+                moveListModel.addElement(fullMoveNumber + ". " + move);
+                whiteMovedThisTurn = true;
+            } else {
+                if (whiteMovedThisTurn && !moveListModel.isEmpty()) {
+                    String last = moveListModel.getElementAt(moveListModel.size() - 1);
+                    moveListModel.setElementAt(last + "   " + move, moveListModel.size() - 1);
+                    fullMoveNumber++;
+                    whiteMovedThisTurn = false;
+                } else {
+                    moveListModel.addElement(fullMoveNumber + ". ...   " + move);
+                    fullMoveNumber++;
+                }
+            }
+            // Auto-scroll to newest entry
+            if (historyList != null && !moveListModel.isEmpty()) {
+                historyList.ensureIndexIsVisible(moveListModel.size() - 1);
+            }
         });
     }
 
@@ -152,6 +312,8 @@ public class GameView extends JPanel{
         SwingUtilities.invokeLater(() -> {
             myTurn = isMyTurn && !gameOver;
             statusLabel.setText(myTurn ? "Your turn!" : "Opponents turn...");
+
+            if (!gameOver) swingTimer.start();
         });
     }
  
@@ -182,32 +344,75 @@ public class GameView extends JPanel{
         });
     }
 
+    private SquarePanel createSquare(int row, int col) {
+        int leftmostCol  = isWhite ? 0 : 7;
+        int bottomRow    = isWhite ? 0 : 7;
+ 
+        String rankLabel = (col == leftmostCol) ? String.valueOf(row + 1) : null;
+        String fileLabel = (row == bottomRow)   ? String.valueOf((char)(isWhite ? 'a' + col : 'h' - col)) : null;
+ 
+        SquarePanel sq = new SquarePanel(row, col, rankLabel, fileLabel);
+        squares[row][col] = sq;
+        return sq;
+    }
+
     private void onSquareClicked(int row, int col, SquarePanel pane) {
         if (!myTurn || gameOver) return;
  
-        String clicked = row + "," + col;
+        int piece = currentBoard[row][col];
  
         if (selectedFrom == null) {
-            // First click - select this square
-            selectedFrom = clicked;
+            if (piece == ChessBoard.EMPTY) return;
+ 
+            boolean clickedIsWhite = piece <= ChessBoard.WHITE_PAWN;
+            if (clickedIsWhite != isWhite) return;
+ 
+            selectedFrom = row + "," + col;
             pane.setHighlighted(true);
-            pane.repaint();
+ 
+            boolean[][] legal = localBoard.getLegalMoves(row, col, isWhite);
+            for (int r = 0; r < 8; r++) {
+                for (int c = 0; c < 8; c++) {
+                    if (legal[r][c]) {
+                        // Red overlay if enemy piece there, green dot if empty
+                        boolean hasEnemy = currentBoard[r][c] != ChessBoard.EMPTY;
+                        squares[r][c].setLegalMove(true, hasEnemy);
+                    }
+                }
+            }
+            repaint();
+ 
         } else {
-            // Second click - send the move
+            // Second click
             String[] parts = selectedFrom.split(",");
             int fromRow = Integer.parseInt(parts[0]);
             int fromCol = Integer.parseInt(parts[1]);
-            client.sendMove(fromRow, fromCol, row, col);
+ 
+            // If clicking own piece again, reselect it instead
+            if (piece != ChessBoard.EMPTY) {
+                boolean clickedIsWhite = piece <= ChessBoard.WHITE_PAWN;
+                if (clickedIsWhite == isWhite) {
+                    clearHighlights();
+                    selectedFrom = null;
+                    onSquareClicked(row, col, pane);
+                    return;
+                }
+            }
+ 
             clearHighlights();
             selectedFrom = null;
-            myTurn = false; // wait for server confirmation
+            client.sendMove(fromRow, fromCol, row, col);
+            myTurn = false;
         }
     }
  
     private void clearHighlights() {
-        for (int r = 0; r < 8; r++)
-            for (int c = 0; c < 8; c++)
+        for (int r = 0; r < 8; r++){
+            for (int c = 0; c < 8; c++){
                 squares[r][c].setHighlighted(false);
+                squares[r][c].setLegalMove(false, false);
+            }
+        }
         repaint();
     }
 
@@ -240,12 +445,19 @@ public class GameView extends JPanel{
     private class SquarePanel extends JPanel {
  
         private final int row, col;
-        private Image piece       = null;
+        private final String rankLabel;
+        private final String fileLabel;
+        private Image piece = null;
         private boolean highlighted = false;
+        private boolean legalMove = false;
+        private boolean isCapture = false;
+        private int currentSize     = SQUARE_SIZE;
  
-        public SquarePanel(int row, int col) {
+        public SquarePanel(int row, int col, String rankLabel, String fileLabel) {
             this.row = row;
             this.col = col;
+            this.rankLabel = rankLabel;
+            this.fileLabel = fileLabel;
             setPreferredSize(new Dimension(SQUARE_SIZE, SQUARE_SIZE));
             addMouseListener(new MouseAdapter() {
                 public void mouseClicked(MouseEvent e) {
@@ -253,27 +465,75 @@ public class GameView extends JPanel{
                 }
             });
         }
+
+        public void setCurrentSize(int size) {
+            this.currentSize = size;
+        }
  
-        public void setPiece(Image img)         { this.piece = img; }
-        public void setHighlighted(boolean on)  { this.highlighted = on; }
+        public void setPiece(Image img){ 
+            this.piece = img; 
+        }
+
+        public void setHighlighted(boolean on){ 
+            this.highlighted = on; 
+        }
+
+        public void setLegalMove(boolean on, boolean capture){
+            this.legalMove = on; this.isCapture = capture;
+        }
  
         @Override
         protected void paintComponent(Graphics g) {
-            // Background color
-            g.setColor((row + col) % 2 == 0 ? LIGHT : DARK);
-            g.fillRect(0, 0, getWidth(), getHeight());
+            int w = getWidth();
+            int h = getHeight();
  
-            // Yellow highlight when selected
+            // 1. Background
+            g.setColor((row + col) % 2 == 0 ? LIGHT : DARK);
+            g.fillRect(0, 0, w, h);
+ 
+            // 2. Yellow highlight for selected piece
             if (highlighted) {
                 g.setColor(HIGHLIGHT);
-                g.fillRect(0, 0, getWidth(), getHeight());
+                g.fillRect(0, 0, w, h);
             }
  
-            // Draw piece image centered in the square
+            // 3. Piece image centered
             if (piece != null) {
-                int x = (getWidth()  - (SQUARE_SIZE - 4)) / 2;
-                int y = (getHeight() - (SQUARE_SIZE - 4)) / 2;
-                g.drawImage(piece, x, y, this);
+                int size = SQUARE_SIZE - 4;
+                int x = (w - size) / 2;
+                int y = (h - size) / 2;
+                g.drawImage(piece, x, y, size, size, this);
+            }
+ 
+            // 4. Legal move indicator drawn on top of piece
+            if (legalMove) {
+                if (isCapture) {
+                    g.setColor(LEGAL_CAP);
+                    g.fillRect(0, 0, w, h);
+                } else {
+                    g.setColor(LEGAL_MOVE);
+                    int dotSize = 18;
+                    g.fillOval((w - dotSize) / 2, (h - dotSize) / 2, dotSize, dotSize);
+                }
+            }
+ 
+            // 5. Coordinate labels drawn last so they are always visible
+            // Font size scales with square size - base is 11px at SQUARE_SIZE=64
+            int fontSize = Math.max(8, currentSize * 11 / SQUARE_SIZE);
+            g.setFont(new Font("SansSerif", Font.BOLD, fontSize));
+            Color coordColor = (row + col) % 2 == 0 ? DARK : LIGHT; // contrasting color
+ 
+            // Rank number: top-left corner of leftmost squares
+            if (rankLabel != null) {
+                g.setColor(coordColor);
+                g.drawString(rankLabel, 3, fontSize + 1);
+            }
+ 
+            // File letter: bottom-right corner of bottom row squares
+            if (fileLabel != null) {
+                g.setColor(coordColor);
+                int fw = g.getFontMetrics().stringWidth(fileLabel);
+                g.drawString(fileLabel, w - fw - 3, h - 3);
             }
         }
     }

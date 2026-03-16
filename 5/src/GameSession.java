@@ -15,93 +15,126 @@ public class GameSession {
 
     public void start(){
         broadcastBoard();
-        broadcast("TURN WHITE");
+        broadcast(Protocol.TURN + " " + Protocol.WHITE);
     }
 
     public synchronized void handleMessage(ChessClientHandler sender, String message) {
-        if (message.equals("READY")) {
-            readyCount++;
-        if (readyCount == 2) start();
-        } else if (message.startsWith("MOVE")) {
-            handleMove(sender, message);
-        } else if (message.startsWith("CHAT")) {
-            String text = message.substring(4).trim();
-            broadcast("CHAT " + sender.getPlayerName() + ": " + text);
+        String[] parts = message.split(" ", 2);
+        String data = parts.length > 1 ? parts[1] : "";
+
+        try {
+            Protocol type = Protocol.valueOf(parts[0]);
+
+            switch (type) {
+                case READY:
+                    readyCount++;
+                    if (readyCount == 2) start();
+                    break;
+
+                case MOVE:
+                    handleMove(sender, message);
+                    break;
+                
+                case CHAT:
+                    broadcast(Protocol.CHAT + " " + sender.getPlayerName() + ": " + data);
+            
+                default:
+                    break;
+            }
+        } catch (IllegalArgumentException e) {
+            System.out.println("Unkown message from client: " + message + " - Exception: " + e.toString());
         }
     }
 
     private void handleMove(ChessClientHandler sender, String message) {
         boolean senderIsWhite = (sender == white);
  
-        // Check it is this player's turn
         if (senderIsWhite != whiteTurn) {
-            sender.sendMessage("INVALID");
             return;
         }
  
         // Parse "MOVE fromRow fromCol toRow toCol"
         String[] parts = message.split(" ");
         if (parts.length < 5) {
-            sender.sendMessage("INVALID");
+            sender.sendMessage(Protocol.INVALID.name());
             return;
         }
  
-        int fromRow = Integer.parseInt(parts[1]);
-        int fromCol = Integer.parseInt(parts[2]);
-        int toRow   = Integer.parseInt(parts[3]);
-        int toCol   = Integer.parseInt(parts[4]);
- 
-        int result = board.applyMove(fromRow, fromCol, toRow, toCol, senderIsWhite);
- 
-        if (result == ChessBoard.INVALID) {
-            sender.sendMessage("INVALID");
- 
-        } else if (result == ChessBoard.VALID) {
-            whiteTurn = !whiteTurn;
-            broadcastBoard();
-            broadcast("TURN " + (whiteTurn ? "WHITE" : "BLACK"));
- 
-        } else if (result == ChessBoard.CHECK) {
-            whiteTurn = !whiteTurn;
-            broadcastBoard();
-            broadcast("TURN " + (whiteTurn ? "WHITE" : "BLACK"));
-            broadcast("CHECK");
- 
-        } else if (result == ChessBoard.CHECKMATE) {
-            broadcastBoard();
-            broadcast("CHECKMATE " + (senderIsWhite ? "WHITE" : "BLACK"));
+        int fromRow, fromCol, toRow, toCol;
+        try {
+            fromRow = Integer.parseInt(parts[1]);
+            fromCol = Integer.parseInt(parts[2]);
+            toRow   = Integer.parseInt(parts[3]);
+            toCol   = Integer.parseInt(parts[4]);
+        } catch (NumberFormatException e) {
+            sender.sendMessage(Protocol.INVALID.name());
+            return;
         }
+ 
+        Protocol result = board.applyMove(fromRow, fromCol, toRow, toCol, senderIsWhite);
+ 
+        switch (result) {
+            case INVALID:
+                sender.sendMessage(Protocol.INVALID.name());
+                break;
+
+            case VALID:
+                whiteTurn = !whiteTurn;
+                broadcastBoard();
+                broadcastMoveMade(fromRow, fromCol, toRow, toCol, senderIsWhite);
+                broadcast(Protocol.TURN.name() + " " + (whiteTurn ? Protocol.WHITE : Protocol.BLACK));
+                break;
+        
+            case CHECK:
+                whiteTurn = !whiteTurn;
+                broadcastBoard();
+                broadcastMoveMade(fromRow, fromCol, toRow, toCol, senderIsWhite);
+                broadcast(Protocol.TURN.name() + " " + (whiteTurn ? Protocol.WHITE : Protocol.BLACK));
+                broadcast(Protocol.CHECK.name());
+                break;
+
+            case CHECKMATE:
+                broadcastBoard();
+                broadcastMoveMade(fromRow, fromCol, toRow, toCol, senderIsWhite);
+                broadcast(Protocol.CHECKMATE.name() + " " + (whiteTurn ? Protocol.WHITE : Protocol.BLACK));
+                break;
+
+            default:
+                break;
+        }
+    }
+
+    private void broadcastMoveMade(int fromRow, int fromCol, int toRow, int toCol, boolean movedByWhite) {
+        String algebraic = toAlgebraic(fromRow, fromCol) + "-" + toAlgebraic(toRow, toCol);
+        String color = movedByWhite ? Protocol.WHITE : Protocol.BLACK;
+        broadcast(Protocol.MOVE_MADE.name() + " " + algebraic + " " + color);
+    }
+
+    private String toAlgebraic(int row, int col) {
+        char file = (char)('a' + col);
+        int  rank = row + 1;
+        return "" + file + rank;
     }
 
     private void broadcastBoard() {
         int[][] grid = board.getGrid();
-        StringBuilder sb = new StringBuilder("BOARD\n");
+        white.sendMessage(Protocol.BOARD_START.name());
+        black.sendMessage(Protocol.BOARD_START.name());
         for (int row = 0; row < 8; row++) {
-            for (int col = 0; col < 8; col++) {
-                sb.append(grid[row][col]);
-                if (col < 7) sb.append(" ");
-            }
-            if (row < 7) sb.append("\n");
-        }
-        // Send each row as a separate message prefixed with BOARD_ROW
-        // so the client can reconstruct the grid line by line
-        white.sendMessage("BOARD_START");
-        black.sendMessage("BOARD_START");
-        for (int row = 0; row < 8; row++) {
-            StringBuilder rowMsg = new StringBuilder("BOARD_ROW");
-            for (int col = 0; col < 8; col++) {
+            StringBuilder rowMsg = new StringBuilder(Protocol.BOARD_ROW.name());
+            for (int col = 0; col < 8; col++){
                 rowMsg.append(" ").append(grid[row][col]);
             }
             white.sendMessage(rowMsg.toString());
             black.sendMessage(rowMsg.toString());
         }
-        white.sendMessage("BOARD_END");
-        black.sendMessage("BOARD_END");
+        white.sendMessage(Protocol.BOARD_END.name());
+        black.sendMessage(Protocol.BOARD_END.name());
     }
 
     public void playerDisconnected(ChessClientHandler disconnected) {
         ChessClientHandler other = (disconnected == white) ? black : white;
-        other.sendMessage("DISCONNECTED");
+        other.sendMessage(Protocol.DISCONNECTED.name());
     }
 
     private void broadcast(String message) {
