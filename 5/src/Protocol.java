@@ -12,10 +12,15 @@ public enum Protocol {
     DISCONNECTED,
     CHAT,
     MOVE_MADE,
+    PROMOTE_REQUEST,
+    RESIGNED,
+    SERVER_CHAT,
 
     // Client -> Server
     MOVE,
     READY,
+    PROMOTE_RESPONSE,
+    RESIGN,
 
     // Move results (internal)
     VALID;

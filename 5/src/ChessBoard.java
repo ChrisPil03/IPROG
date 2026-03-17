@@ -221,6 +221,46 @@ public class ChessBoard {
         return legal;
     }
 
+    public boolean isPromotionMove(int fromRow, int fromCol, int toRow, int toCol, boolean isWhite) {
+        int piece = grid[fromRow][fromCol];
+        if (isWhite  && piece == WHITE_PAWN && toRow == 7) return true;
+        if (!isWhite && piece == BLACK_PAWN && toRow == 0) return true;
+        return false;
+    }
+
+    public Protocol applyPromotion(int fromRow, int fromCol, int toRow, int toCol, boolean isWhite, char pieceCode) {
+        int target = grid[toRow][toCol];
+ 
+        // Move pawn and replace with chosen piece
+        grid[fromRow][fromCol] = EMPTY;
+        grid[toRow][toCol]     = charToPiece(pieceCode, isWhite);
+ 
+        // Check if own king is now in check - undo if so
+        if (isKingInCheck(isWhite)) {
+            grid[fromRow][fromCol] = isWhite ? WHITE_PAWN : BLACK_PAWN;
+            grid[toRow][toCol]     = target;
+            return Protocol.INVALID;
+        }
+ 
+        boolean opponentInCheck = isKingInCheck(!isWhite);
+        if (opponentInCheck) {
+            if (hasNoLegalMoves(!isWhite)) return Protocol.CHECKMATE;
+            return Protocol.CHECK;
+        }
+        if (hasNoLegalMoves(!isWhite)) return Protocol.CHECKMATE;
+        return Protocol.VALID;
+    }
+
+    private int charToPiece(char code, boolean isWhite) {
+        switch (Character.toUpperCase(code)) {
+            case 'Q': return isWhite ? WHITE_QUEEN  : BLACK_QUEEN;
+            case 'R': return isWhite ? WHITE_ROOK   : BLACK_ROOK;
+            case 'B': return isWhite ? WHITE_BISHOP : BLACK_BISHOP;
+            case 'N': return isWhite ? WHITE_KNIGHT : BLACK_KNIGHT;
+            default:  return isWhite ? WHITE_QUEEN  : BLACK_QUEEN;
+        }
+    }
+
     public int[][] getGrid() {
         int[][] copy = new int[8][8];
         for (int row = 0; row < 8; row++){

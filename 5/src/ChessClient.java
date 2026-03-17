@@ -1,4 +1,5 @@
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
@@ -10,13 +11,23 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JLabel;
 import javax.swing.JTextField;
+import javax.imageio.ImageIO;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
+import javax.swing.BorderFactory;
+import javax.swing.ImageIcon;
 import javax.swing.JButton;
+import javax.swing.JDialog;
 import javax.swing.SwingUtilities;
+
+import java.awt.BorderLayout;
+import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.GridLayout;
+import java.awt.Image;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.awt.image.BufferedImage;
 
 /**
  * ChessClient - Huvudklass för schackklienten.
@@ -27,6 +38,9 @@ import java.awt.event.WindowEvent;
  */
 public class ChessClient extends JFrame implements Runnable {
 
+    private static final String DEFAULT_HOST = "127.0.0.1";
+    private static final int DEFAULT_PORT = 2000;
+
     private final String host;
     private final int port;
     private Socket socket = null;
@@ -35,6 +49,7 @@ public class ChessClient extends JFrame implements Runnable {
 
     private Thread thread;
     private volatile boolean running = true;
+    private boolean gameEnded = false;
 
     private String color;
     private String playerName;
@@ -42,13 +57,15 @@ public class ChessClient extends JFrame implements Runnable {
     
     private GameView gameView = null;
 
+    private JButton connectBtn;
+
     /**
      * Startpunkt för klienten.
      * @param args Argument: index 0 = host, index 1 = port
      */
     public static void main(String[] args) {
-        String host = "127.0.0.1";
-        int port = 2000;
+        String host = DEFAULT_HOST;
+        int port = DEFAULT_PORT;
 
         if (args.length > 0){
             host = args[0];
@@ -89,7 +106,7 @@ public class ChessClient extends JFrame implements Runnable {
 
         JTextField nameField = new JTextField();
         JTextField portField = new JTextField(String.valueOf(port));
-        JButton connectBtn = new JButton("Find Match");
+        connectBtn = new JButton("Find Match");
         JLabel statusLabel = new JLabel();
 
         panel.add(new JLabel("Your name:"));
@@ -136,7 +153,9 @@ public class ChessClient extends JFrame implements Runnable {
             } catch (IOException plainEx) {
                 statusLabel.setText("Failed to connect: " + plainEx.getMessage());
                 // Re-enable button so player can try again
-                ((JButton)((JPanel)getContentPane()).getComponent(4)).setEnabled(true);
+                if (connectBtn != null){
+                    connectBtn.setEnabled(true);
+                }
                 return;
             }
         }
@@ -169,9 +188,13 @@ public class ChessClient extends JFrame implements Runnable {
                 handleMessage(message);
             }
         } catch (Exception e) {
-            if (running){
-                System.out.println("Exception generated: " + e.toString());
-                e.printStackTrace();
+            if (running) {
+                if (e.getMessage() != null && e.getMessage().contains("Connection reset")) {
+                    System.out.println("Server closed the connection.");
+                } else {
+                    System.out.println("Exception generated: " + e.toString());
+                    e.printStackTrace();
+                }
                 connectionLost();
             }
         }
@@ -209,6 +232,12 @@ public class ChessClient extends JFrame implements Runnable {
                     handleMoveMade(data); break;
                 case DISCONNECTED:
                     handleDisconnected(); break;
+                case PROMOTE_REQUEST:
+                    showPromotionDialog(data); break;
+                case SERVER_CHAT:
+                    ifGameView(v -> v.appendChat(data)); break;
+                case RESIGNED:
+                    handleResigned(data); break;
                 default: break;
             }
         } catch (IllegalArgumentException e) {
@@ -244,12 +273,15 @@ public class ChessClient extends JFrame implements Runnable {
         gameView.resetTurn();
     }
 
-    private void handleCheckmate(String data){
+    private void handleCheckmate(String data) {
         if (gameView == null) return;
+        gameEnded = true;
         boolean iWon = data.equals(color);
-        SwingUtilities.invokeLater(() ->
-            JOptionPane.showMessageDialog(this, iWon ? "You won!" : "You lost!", "Game Over", JOptionPane.INFORMATION_MESSAGE));
-        gameView.setGameOver();
+        if (iWon) {
+            gameView.setGameOver("Victory!", "by Checkmate");
+        } else {
+            gameView.setGameOver("Defeat", "by Checkmate");
+        }
     }
 
     private void handleMoveMade(String data){
@@ -260,12 +292,25 @@ public class ChessClient extends JFrame implements Runnable {
         gameView.addMoveToHistory(move, movedByWhite);
     }
 
-    private void handleDisconnected(){
+    private void handleDisconnected() {
+        if (gameView == null || gameEnded) return;
+        gameEnded = true;
+        gameView.setGameOver("Game Over", "Opponent disconnected");
+    }
+
+    private void handleResigned(String data) {
         if (gameView == null) return;
-        SwingUtilities.invokeLater(() ->
-            JOptionPane.showMessageDialog(this, "Opponent disconnected",
-                "Disconnected", JOptionPane.WARNING_MESSAGE));
-        gameView.setGameOver();
+        gameEnded = true;
+        boolean iWon = !data.equals(color); // data = color of who resigned
+        if (iWon) {
+            gameView.setGameOver("Victory!", "Opponent resigned");
+        } else {
+            gameView.setGameOver("Defeat", "You resigned");
+        }
+    }
+
+    public void sendResign() {
+        if (out != null) out.println(Protocol.RESIGN.name());
     }
 
     /**
@@ -274,14 +319,99 @@ public class ChessClient extends JFrame implements Runnable {
      */
     private void showGamePanel() {
         boolean isWhite = Protocol.WHITE.equals(color);
-        gameView = new GameView(this, isWhite);
+        gameView = new GameView(this, isWhite, playerName, opponentName);
         setContentPane(gameView);
-        setSize(800, 620);
+        setSize(800, 670);
         setTitle("Chess - " + playerName + " (" + color + ") vs " + opponentName);
         revalidate();
         repaint();
 
-        if (out != null) out.println(Protocol.READY.name());
+        if (out != null){
+            out.println(Protocol.READY.name());
+        }
+    }
+
+    private void showPromotionDialog(String square) {
+        SwingUtilities.invokeLater(() -> {
+            String[] codes = {"Q", "R", "B", "N"};
+            String[] names = {"Queen", "Rook", "Bishop", "Knight"};
+            // Sprite sheet column indices: King=0, Queen=1, Bishop=2, Knight=3, Rook=4, Pawn=5
+            int[] cols = {1, 4, 2, 3};
+            boolean isWhitePlayer = "WHITE".equals(color);
+            // Board square colors for button backgrounds
+            java.awt.Color lightSq = new java.awt.Color(240, 217, 181);
+            java.awt.Color darkSq  = new java.awt.Color(181, 136, 99);
+            java.awt.Color hoverBg = new java.awt.Color(247, 247, 105);
+ 
+            JDialog dialog = new JDialog(this, "Pawn Promotion", true);
+            dialog.setLayout(new BorderLayout(0, 0));
+ 
+            // Title label
+            JLabel title = new JLabel("Promote pawn at " + square + " — choose a piece", JLabel.CENTER);
+            title.setFont(new Font("SansSerif", Font.BOLD, 13));
+            title.setBorder(BorderFactory.createEmptyBorder(10, 10, 6, 10));
+            dialog.add(title, BorderLayout.NORTH);
+ 
+            // Load sprite sheet
+            BufferedImage sheet = null;
+            try {
+                sheet = ImageIO.read(new File("Chess_Pieces_SpriteSheet.png"));
+            } catch (Exception ignored) {}
+ 
+            JPanel buttonPanel = new JPanel(new GridLayout(1, 4, 4, 4));
+            buttonPanel.setBorder(BorderFactory.createEmptyBorder(6, 10, 10, 10));
+            final String[] chosen = {"Q"};
+ 
+            for (int i = 0; i < codes.length; i++) {
+                final String code  = codes[i];
+                final String name  = names[i];
+                // Alternate light/dark square colors like a chess board
+                java.awt.Color sqColor = (i % 2 == 0) ? lightSq : darkSq;
+ 
+                JButton btn = new JButton();
+                btn.setPreferredSize(new Dimension(90, 90));
+                btn.setBackground(sqColor);
+                btn.setOpaque(true);
+                btn.setBorderPainted(false);
+                btn.setFocusPainted(false);
+                btn.setToolTipText(name);
+ 
+                // Add piece image if sprite sheet loaded
+                if (sheet != null) {
+                    int cellW = sheet.getWidth()  / 6;
+                    int cellH = sheet.getHeight() / 2;
+                    int sheetRow = isWhitePlayer ? 0 : 1;
+                    BufferedImage crop   = sheet.getSubimage(cols[i] * cellW, sheetRow * cellH, cellW, cellH);
+                    Image scaled = crop.getScaledInstance(72, 72, Image.SCALE_SMOOTH);
+                    btn.setIcon(new ImageIcon(scaled));
+                } else {
+                    // Fallback text if sprite sheet not found
+                    btn.setText(name);
+                    btn.setFont(new Font("SansSerif", Font.BOLD, 12));
+                }
+ 
+                // Hover effect
+                btn.addMouseListener(new java.awt.event.MouseAdapter() {
+                    public void mouseEntered(java.awt.event.MouseEvent e) { btn.setBackground(hoverBg); }
+                    public void mouseExited(java.awt.event.MouseEvent e)  { btn.setBackground(sqColor); }
+                });
+ 
+                btn.addActionListener(e -> {
+                    chosen[0] = code;
+                    dialog.dispose();
+                });
+                buttonPanel.add(btn);
+            }
+ 
+            dialog.add(buttonPanel, BorderLayout.CENTER);
+            dialog.pack();
+            dialog.setResizable(false);
+            dialog.setLocationRelativeTo(this);
+            dialog.setDefaultCloseOperation(JDialog.DO_NOTHING_ON_CLOSE);
+            dialog.setVisible(true); // blocks until a button is clicked
+ 
+            if (out != null) out.println(Protocol.PROMOTE_RESPONSE.name() + " " + chosen[0]);
+        });
     }
 
     /**
@@ -304,6 +434,25 @@ public class ChessClient extends JFrame implements Runnable {
         if (out != null) out.println(Protocol.CHAT + " " + text);
     }
 
+    public void returnToConnectPanel() {
+        running = false;
+        gameView = null;
+        gameEnded = false;
+        try {
+            if (out != null) out.close();
+            if (in  != null) in.close();
+            if (socket != null) socket.close();
+        } catch (Exception e) {
+            System.out.println("Disconnect on new game: " + e.toString());
+        }
+        out = null; in = null; socket = null;
+        running = true;
+        SwingUtilities.invokeLater(() -> {
+            showConnectPanel();
+            setSize(420, 210);
+        });
+    }
+
     /**
      * Hanterar förlorad anslutning.
      */
@@ -312,8 +461,9 @@ public class ChessClient extends JFrame implements Runnable {
             JOptionPane.showMessageDialog(this,
                 "Lost connection to server.",
                 "Disconnected", JOptionPane.ERROR_MESSAGE);
+            // Dialog is modal - this line only runs after the player clicks OK
+            shutdown(1);
         });
-        shutdown(1);
     }
 
     /**

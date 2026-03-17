@@ -1,8 +1,10 @@
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Graphics;
+import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Image;
 import java.awt.event.ActionListener;
@@ -14,6 +16,7 @@ import javax.swing.BorderFactory;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JLabel;
+import javax.swing.JLayeredPane;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -38,6 +41,8 @@ public class GameView extends JPanel{
 
     private final ChessClient client;
     private final boolean isWhite;
+    private final String ownName;
+    private final String opponentName;
 
     private final SquarePanel[][] squares = new SquarePanel[8][8];
     private int[][] currentBoard = new int[8][8];
@@ -48,6 +53,8 @@ public class GameView extends JPanel{
     private String selectedFrom = null;
     private boolean myTurn = false;
     private boolean gameOver = false;
+    private JButton resignButton;
+    private JLayeredPane boardLayeredPane;
 
     private JLabel statusLabel;
     private JTextArea chatArea;
@@ -65,9 +72,11 @@ public class GameView extends JPanel{
     private javax.swing.Timer swingTimer;
     private static final int TIMER_SECONDS = 10 * 60;
 
-    public GameView(ChessClient client, boolean isWhite) {
+    public GameView(ChessClient client, boolean isWhite, String ownName, String opponentName) {
         this.client  = client;
         this.isWhite = isWhite;
+        this.ownName = ownName;
+        this.opponentName = opponentName;
         loadSpriteSheet();
         buildUI();
         initTimer();
@@ -89,10 +98,17 @@ public class GameView extends JPanel{
         add(buildRightPanel(),   BorderLayout.EAST);
     }
 
+    private JLabel makeNameLabel(String name) {
+        JLabel lbl = new JLabel(name, SwingConstants.LEFT);
+        lbl.setFont(new Font("SansSerif", Font.BOLD, 14));
+        lbl.setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 4));
+        return lbl;
+    }
+
     private JPanel buildBoardSection() {
         JPanel wrapper = new JPanel(new BorderLayout(0, 4));
  
-        // Inner grid of squares - size is set dynamically by ScalingBoardPanel
+        // --- Board grid ---
         JPanel boardGrid = new JPanel(new GridLayout(8, 8));
         boardGrid.setOpaque(false);
  
@@ -106,16 +122,13 @@ public class GameView extends JPanel{
                     boardGrid.add(createSquare(row, col));
         }
  
-        // ScalingBoardPanel: always square, fills available space proportionally
         JPanel scalingBoard = new JPanel(null) {
             @Override
             public void doLayout() {
-                int size = Math.min(getWidth(), getHeight()); // largest square that fits
+                int size = Math.min(getWidth(), getHeight());
                 int x    = (getWidth()  - size) / 2;
                 int y    = (getHeight() - size) / 2;
                 boardGrid.setBounds(x, y, size, size);
- 
-                // Resize each SquarePanel so coordinates scale with the board
                 int sq = size / 8;
                 for (int r = 0; r < 8; r++)
                     for (int c = 0; c < 8; c++)
@@ -124,33 +137,61 @@ public class GameView extends JPanel{
         };
         scalingBoard.setBackground(LABEL_BG);
         scalingBoard.add(boardGrid);
+
+        boardLayeredPane = new JLayeredPane() {
+            @Override
+            public void doLayout() {
+                for (java.awt.Component c : getComponents())
+                    c.setBounds(0, 0, getWidth(), getHeight());
+            }
+        };
+        boardLayeredPane.add(scalingBoard, JLayeredPane.DEFAULT_LAYER);
  
-        statusLabel = new JLabel("Waiting for game to start...", SwingConstants.CENTER);
-        statusLabel.setFont(new Font("SansSerif", Font.BOLD, 14));
+        // --- Timer + name rows ---
+        // White timer: white bg black text. Black timer: black bg white text.
+        whiteTimerLabel = makeTimerLabel("White", Color.WHITE, Color.BLACK);
+        blackTimerLabel = makeTimerLabel("Black", Color.BLACK, Color.WHITE);
  
-        wrapper.add(scalingBoard, BorderLayout.CENTER);
-        wrapper.add(statusLabel,  BorderLayout.SOUTH);
+        // Opponent is on top, own is on bottom
+        JLabel opponentTimer = isWhite ? blackTimerLabel : whiteTimerLabel;
+        JLabel ownTimer      = isWhite ? whiteTimerLabel : blackTimerLabel;
+        String opponentN     = opponentName;
+        String ownN          = ownName;
+ 
+        JPanel northRow = new JPanel(new GridLayout(1, 3, 10, 10));
+        northRow.add(makeNameLabel(opponentN), BorderLayout.WEST);
+        northRow.add(new JLabel(), BorderLayout.CENTER);
+        northRow.add(wrapTimer(opponentTimer), BorderLayout.EAST);
+ 
+        statusLabel = new JLabel("Waiting for game to start...", SwingConstants.LEFT);
+        statusLabel.setFont(new Font("SansSerif", Font.BOLD, 13));
+        statusLabel.setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 4));
+ 
+        JPanel southRow = new JPanel(new GridLayout(1, 3, 10, 10));
+        southRow.add(makeNameLabel(ownN), BorderLayout.WEST);
+        southRow.add(statusLabel, BorderLayout.CENTER);
+        southRow.add(wrapTimer(ownTimer), BorderLayout.EAST);
+ 
+        wrapper.add(northRow, BorderLayout.NORTH);
+        wrapper.add(boardLayeredPane, BorderLayout.CENTER);
+        wrapper.add(southRow, BorderLayout.SOUTH);
         return wrapper;
     }
  
     /**
-     * Right panel: opponent timer on top, move history in middle, chat, own timer at bottom.
-     * Uses BorderLayout so the history+chat fill available space naturally.
+     * Right panel layout:
+     *   NORTH:  opponent timer (above board level)
+     *   CENTER: move history + chat
+     *   SOUTH:  own timer (below board level) + "New Game" button
+     *
+     * Timer colors: white player = white background, black player = black background.
+     * Opponent timer is always on top, own timer always on bottom.
      */
     private JPanel buildRightPanel() {
-        // Timer labels
-        // For white: opponent = black timer on top, own = white timer on bottom
-        // For black: opponent = white timer on top, own = black timer on bottom
-        whiteTimerLabel = makeTimerLabel("White");
-        blackTimerLabel = makeTimerLabel("Black");
- 
-        JLabel opponentTimer = isWhite ? blackTimerLabel : whiteTimerLabel;
-        JLabel ownTimer      = isWhite ? whiteTimerLabel : blackTimerLabel;
- 
-        // Move history - keep reference to list so we can auto-scroll
+        // Move history
         JList<String> moveList = new JList<>(moveListModel);
         moveList.setFont(new Font("Monospaced", Font.PLAIN, 12));
-        historyList = moveList; // save reference for auto-scroll in addMoveToHistory
+        historyList = moveList;
         JScrollPane moveScroll = new JScrollPane(moveList);
         moveScroll.setBorder(BorderFactory.createTitledBorder("Move history"));
         moveScroll.setPreferredSize(new Dimension(220, 150));
@@ -179,33 +220,39 @@ public class GameView extends JPanel{
         chatInputPanel.add(chatInput, BorderLayout.CENTER);
         chatInputPanel.add(sendBtn,   BorderLayout.EAST);
  
-        // Middle section: history on top, chat below, using BorderLayout
         JPanel middlePanel = new JPanel(new BorderLayout(0, 4));
-        middlePanel.add(moveScroll, BorderLayout.NORTH);
-        middlePanel.add(chatScroll, BorderLayout.CENTER);
+        middlePanel.add(moveScroll,     BorderLayout.NORTH);
+        middlePanel.add(chatScroll,     BorderLayout.CENTER);
         middlePanel.add(chatInputPanel, BorderLayout.SOUTH);
+
+        resignButton = new JButton("⚐ Resign");
+        resignButton.setToolTipText("Forfeit the game");
+        resignButton.setForeground(new Color(180, 30, 30));
+        resignButton.addActionListener(e -> {
+            int confirm = javax.swing.JOptionPane.showConfirmDialog(
+                this, "Are you sure you want to resign?",
+                "Resign", javax.swing.JOptionPane.YES_NO_OPTION);
+            if (confirm == javax.swing.JOptionPane.YES_OPTION) {
+                client.sendResign();
+            }
+        });
  
-        // Wrap timers in fixed-height panels
-        JPanel opponentTimerPanel = wrapTimer(opponentTimer);
-        JPanel ownTimerPanel      = wrapTimer(ownTimer);
- 
-        // Assemble right panel with BorderLayout
         JPanel panel = new JPanel(new BorderLayout(0, 6));
         panel.setPreferredSize(new Dimension(230, 0));
         panel.setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 0));
-        panel.add(opponentTimerPanel, BorderLayout.NORTH);
-        panel.add(middlePanel,        BorderLayout.CENTER);
-        panel.add(ownTimerPanel,      BorderLayout.SOUTH);
+        panel.add(middlePanel, BorderLayout.CENTER);
+        panel.add(resignButton,  BorderLayout.SOUTH);
  
         return panel;
     }
  
-    private JLabel makeTimerLabel(String colorName) {
+    private JLabel makeTimerLabel(String colorName, Color bg, Color fg) {
         JLabel lbl = new JLabel(colorName + ":  " + formatTime(TIMER_SECONDS), SwingConstants.CENTER);
         lbl.setFont(TIMER_FONT);
         lbl.setOpaque(true);
-        lbl.setBackground(Color.DARK_GRAY);
-        lbl.setForeground(Color.WHITE);
+        lbl.setBackground(bg);
+        lbl.setForeground(fg);
+        lbl.setBorder(BorderFactory.createLineBorder(Color.GRAY, 1));
         lbl.setPreferredSize(new Dimension(220, 36));
         return lbl;
     }
@@ -336,12 +383,78 @@ public class GameView extends JPanel{
         });
     }
  
-    public void setGameOver() {
+    public void setGameOver(String title, String reason) {
         SwingUtilities.invokeLater(() -> {
             gameOver = true;
             myTurn   = false;
-            statusLabel.setText("Game Over");
+            swingTimer.stop();
+            if (resignButton != null) resignButton.setEnabled(false);
+            statusLabel.setText(title + " — " + reason);
+            showGameOverOverlay(title, reason);
         });
+    }
+
+    private void showGameOverOverlay(String title, String reason) {
+        if (boardLayeredPane == null) return;
+ 
+        // Semi-transparent dark overlay panel
+        JPanel overlay = new JPanel(new GridBagLayout()) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                g.setColor(new Color(0, 0, 0, 160));
+                g.fillRect(0, 0, getWidth(), getHeight());
+            }
+        };
+        overlay.setOpaque(false);
+ 
+        // Result card in the center of the overlay
+        JPanel card = new JPanel(new BorderLayout(0, 8));
+        card.setBackground(new Color(30, 30, 30));
+        card.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(180, 150, 80), 2),
+            BorderFactory.createEmptyBorder(20, 30, 20, 30)
+        ));
+ 
+        JLabel titleLbl = new JLabel(title, SwingConstants.CENTER);
+        titleLbl.setFont(new Font("SansSerif", Font.BOLD, 28));
+        titleLbl.setForeground(new Color(220, 190, 100));
+ 
+        JLabel reasonLbl = new JLabel(reason, SwingConstants.CENTER);
+        reasonLbl.setFont(new Font("SansSerif", Font.PLAIN, 15));
+        reasonLbl.setForeground(Color.WHITE);
+ 
+        JButton newGameBtn = new JButton("New Game");
+        newGameBtn.setFont(new Font("SansSerif", Font.BOLD, 14));
+        newGameBtn.setBackground(new Color(80, 140, 80));
+        newGameBtn.setForeground(Color.WHITE);
+        newGameBtn.setOpaque(true);
+        newGameBtn.setBorderPainted(false);
+        newGameBtn.setPreferredSize(new Dimension(130, 36));
+        newGameBtn.addActionListener(e -> client.returnToConnectPanel());
+ 
+        JPanel btnRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
+        btnRow.setOpaque(false);
+        btnRow.add(newGameBtn);
+ 
+        card.add(titleLbl,  BorderLayout.NORTH);
+        card.add(reasonLbl, BorderLayout.CENTER);
+        card.add(btnRow,    BorderLayout.SOUTH);
+ 
+        overlay.add(card);
+ 
+        // Add overlay on top of board in the layered pane
+        overlay.setBounds(0, 0, boardLayeredPane.getWidth(), boardLayeredPane.getHeight());
+        boardLayeredPane.add(overlay, JLayeredPane.POPUP_LAYER);
+ 
+        // Keep overlay sized to layered pane when window resizes
+        boardLayeredPane.addComponentListener(new java.awt.event.ComponentAdapter() {
+            public void componentResized(java.awt.event.ComponentEvent e) {
+                overlay.setBounds(0, 0, boardLayeredPane.getWidth(), boardLayeredPane.getHeight());
+            }
+        });
+ 
+        boardLayeredPane.revalidate();
+        boardLayeredPane.repaint();
     }
 
     private SquarePanel createSquare(int row, int col) {
@@ -416,17 +529,13 @@ public class GameView extends JPanel{
         repaint();
     }
 
-    private Image cropPiece(int pieceCode) {
+    private BufferedImage cropPiece(int pieceCode) {
         if (spriteSheet == null || pieceCode == ChessBoard.EMPTY) return null;
- 
-        int col = pieceCol(pieceCode);
-        int row = pieceCode <= ChessBoard.WHITE_PAWN ? 0 : 1; // row 0=white, row 1=black
- 
+        int col   = pieceCol(pieceCode);
+        int row   = pieceCode <= ChessBoard.WHITE_PAWN ? 0 : 1;
         int cellW = spriteSheet.getWidth()  / 6;
         int cellH = spriteSheet.getHeight() / 2;
- 
-        BufferedImage cropped = spriteSheet.getSubimage(col * cellW, row * cellH, cellW, cellH);
-        return cropped.getScaledInstance(SQUARE_SIZE - 4, SQUARE_SIZE - 4, Image.SCALE_SMOOTH);
+        return spriteSheet.getSubimage(col * cellW, row * cellH, cellW, cellH);
     }
 
     private int pieceCol(int pieceCode) {
@@ -497,12 +606,11 @@ public class GameView extends JPanel{
                 g.fillRect(0, 0, w, h);
             }
  
-            // 3. Piece image centered
+            // 3. Piece image centered, scaled to actual square size
             if (piece != null) {
-                int size = SQUARE_SIZE - 4;
-                int x = (w - size) / 2;
-                int y = (h - size) / 2;
-                g.drawImage(piece, x, y, size, size, this);
+                int margin = Math.max(2, w / 16);
+                int size   = w - margin * 2;
+                g.drawImage(piece, margin, margin, size, size, this);
             }
  
             // 4. Legal move indicator drawn on top of piece
@@ -512,7 +620,7 @@ public class GameView extends JPanel{
                     g.fillRect(0, 0, w, h);
                 } else {
                     g.setColor(LEGAL_MOVE);
-                    int dotSize = 18;
+                    int dotSize = Math.max(8, w / 4);
                     g.fillOval((w - dotSize) / 2, (h - dotSize) / 2, dotSize, dotSize);
                 }
             }
