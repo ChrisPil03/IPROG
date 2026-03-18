@@ -1,0 +1,23 @@
+Chess Online — Uppgift 5
+Författare: Chris Pilegård
+
+Krav
+Java 17 eller senare
+Chess_Pieces_SpriteSheet.png i samma mapp som JAR-filerna
+För SSL: keystore och truststore i samma mapp som JAR-filerna
+
+Starta utan SSL
+java -jar ChessServer.jar
+java -jar ChessClient.jar
+
+Starta med SSL
+java "-Djavax.net.ssl.keyStore=keystore" "-Djavax.net.ssl.keyStorePassword=123456" -jar ChessServer.jar
+java "-Djavax.net.ssl.trustStore=truststore" "-Djavax.net.ssl.trustStorePassword=123456" -jar ChessClient.jar
+
+Valfria argument
+java -jar ChessServer.jar [port]
+java -jar ChessClient.jar [host] [port]
+Standardvärden: host = 127.0.0.1, port = 2000
+
+Spela
+Starta servern, starta sedan två klienter. Ange namn och port i anslutningsfönstret och klicka Find Match. Spelet börjar när båda spelarna är anslutna.
