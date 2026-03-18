@@ -1,5 +1,4 @@
 import java.io.BufferedReader;
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
@@ -11,28 +10,22 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JLabel;
 import javax.swing.JTextField;
-import javax.imageio.ImageIO;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
-import javax.swing.BorderFactory;
-import javax.swing.ImageIcon;
 import javax.swing.JButton;
-import javax.swing.JDialog;
 import javax.swing.SwingUtilities;
-
-import java.awt.BorderLayout;
-import java.awt.Dimension;
-import java.awt.Font;
 import java.awt.GridLayout;
-import java.awt.Image;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
-import java.awt.image.BufferedImage;
 
 /**
- * ChessClient - Huvudklass för schackklienten.
- * Hanterar anslutning till servern och byter vy från inloggning till spelbräde.
- * Baserad på Client.java från uppgift 2.1.1.
+ * Huvudklass för schackklienten baserad på Client från uppgift 2.1.1.
+ * 
+ * Hanterar hela klientens livscykel: anslutning till servern, lobby-väntan,
+ * spelvy och återgång till anslutningsskärmen efter ett avslutat parti.
+ * 
+ * Försöker ansluta med SSL/TLS baserad på uppgift 4.2.1, faller tillbaka på
+ * vanlig socket om truststore saknas eller SSL inte är tillgängligt.
  *
  * @author Chris Pilegård
  */
@@ -61,7 +54,7 @@ public class ChessClient extends JFrame implements Runnable {
 
     /**
      * Startpunkt för klienten.
-     * @param args Argument: index 0 = host, index 1 = port
+     * @param args Argument: index 0 = host, index 1 = port (båda valfria)
      */
     public static void main(String[] args) {
         String host = DEFAULT_HOST;
@@ -77,7 +70,7 @@ public class ChessClient extends JFrame implements Runnable {
     }
 
     /**
-     * Skapar klienten, visar inloggningspanelen.
+     * Skapar klienten och visar anslutningsspanelen.
      * @param host Serverns adress.
      * @param port Serverns port.
      */
@@ -89,7 +82,7 @@ public class ChessClient extends JFrame implements Runnable {
     }
 
     /**
-     * Visar anslutningspanelen där spelaren anger sitt namn.
+     * Visar anslutningspanelen där spelaren anger sitt namn och server port.
      */
     private void showConnectPanel() {
         setTitle("Chess - Connect");
@@ -140,6 +133,14 @@ public class ChessClient extends JFrame implements Runnable {
         setVisible(true);
     }
 
+    /**
+     * Försöker upprätta en anslutning till servern.
+     * Försöker först med SSL/TLS, faller tillbaka på vanlig socket vid fel.
+     * Initierar strömmar och startar nätverksläsningstråden vid lyckad anslutning.
+     * Skickar spelarnamnet som första meddelande så servern kan identifiera spelaren.
+     * @param statusLabel Etiketten i anslutningsmaelen för statusuppdateringar.
+     * @param chosenPort Porten att ansluta till.
+     */
     private void connect(JLabel statusLabel, int chosenPort) {
         try {
             socket = createSSLSocket(host, chosenPort);
@@ -152,7 +153,6 @@ public class ChessClient extends JFrame implements Runnable {
                 setTitle("Chess - Connected to " + host + ":" + chosenPort);
             } catch (IOException plainEx) {
                 statusLabel.setText("Failed to connect: " + plainEx.getMessage());
-                // Re-enable button so player can try again
                 if (connectBtn != null){
                     connectBtn.setEnabled(true);
                 }
@@ -163,7 +163,6 @@ public class ChessClient extends JFrame implements Runnable {
             in  = new BufferedReader(new InputStreamReader(socket.getInputStream(), "ISO-8859-1"));
             out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), "ISO-8859-1"), true);
 
-            // Första meddelandet är spelarnamnet så att clientHnalder kan spara spelarnamnet
             out.println(playerName);
 
             thread = new Thread(this);
@@ -173,13 +172,24 @@ public class ChessClient extends JFrame implements Runnable {
         }
     }
 
+    /**
+     * Skapar en SSL-socket med klientens truststore.
+     * @param host Serverns adress.
+     * @param port Serverns port.
+     * @return En ansluten SSLSocket.
+     * @throws Exception om SSL-konfigurationen saknas eller anslutningen misslyckas.
+     */
     private SSLSocket createSSLSocket(String host, int port) throws Exception {
         SSLSocketFactory factory = (SSLSocketFactory) SSLSocketFactory.getDefault();
-        SSLSocket sslSocket = (SSLSocket) factory.createSocket(host, port);
- 
-        return sslSocket;
+        return (SSLSocket) factory.createSocket(host, port);
     }
 
+    /**
+     * Huvudloopen för nätvärksläsninfstråden.
+     * Läser meddelanden från servern och skickar dem till handleMessage().
+     * Vid undantag under aktiv anslutning visas felmeddelande och klienten avslutas.
+     * "Connection reset" loggas kortfattat då det är förväntat beteende när servern stängs.
+     */
     @Override
     public void run() {
         try {
@@ -200,6 +210,11 @@ public class ChessClient extends JFrame implements Runnable {
         }
     }
 
+    /**
+     * Parsar och dirigerar ett inkommande servermeddelande till rätt handler.
+     * Meddelanden har formatet "TYP data" där data är valfri.
+     * @param message Det mottagna meddelandet.
+     */
     private void handleMessage(String message) {
         String[] parts = message.split(" ", 2);
         String data = parts.length > 1 ? parts[1] : "";
@@ -212,12 +227,8 @@ public class ChessClient extends JFrame implements Runnable {
                     handleStart(data); break;
                 case WAITING:
                     break;
-                case BOARD_START:
-                    ifGameView(v -> v.startBoardUpdate()); break;
-                case BOARD_ROW:
-                    handleBoardRow(data); break;
-                case BOARD_END:
-                    ifGameView(v -> v.finishBoardUpdate()); break;
+                case BOARD_STATE:
+                    handleBoardState(data); break;
                 case TURN: 
                     ifGameView(v -> v.setTurn(data.equals(color))); break;
                 case INVALID:
@@ -233,11 +244,13 @@ public class ChessClient extends JFrame implements Runnable {
                 case DISCONNECTED:
                     handleDisconnected(); break;
                 case PROMOTE_REQUEST:
-                    showPromotionDialog(data); break;
+                    ifGameView(v -> v.showPromotionDialog(data)); break;
                 case SERVER_CHAT:
                     ifGameView(v -> v.appendChat(data)); break;
                 case RESIGNED:
                     handleResigned(data); break;
+                case TIMEOUT_RESULT:
+                    handleTimeoutResult(data); break;
                 default: break;
             }
         } catch (IllegalArgumentException e) {
@@ -245,10 +258,19 @@ public class ChessClient extends JFrame implements Runnable {
         }
     }
 
+    /**
+     * Hjälpmetod som kör en åtgärd på gameView om den inte är null.
+     * @param action Åtgärdet att utföra på gameView.
+     */
     private void ifGameView(Consumer<GameView> action) {
         if (gameView != null) action.accept(gameView);
     }
 
+    /**
+     * Hanterar START-meddelandet från servern.
+     * Sparar spelarens färg och motståndarens namn, sedan visas spelvyn.
+     * @param data "WHITE OpponentName" eller "BLACK OpponentName".
+     */
     private void handleStart(String data){
         String[] startParts = data.split(" ", 2);
         color = startParts[0];
@@ -256,23 +278,32 @@ public class ChessClient extends JFrame implements Runnable {
         SwingUtilities.invokeLater(() -> showGamePanel());
     }
 
-    private void handleBoardRow(String data){
-        if (gameView == null) return;
-        String[] nums = data.split(" ");
-
-        int[] row = new int[8];
-        for (int col = 0; col < 8; col++){
-            row[col] = Integer.parseInt(nums[col]);
+    /**
+     * Hanterar BOARD_STATE-meddelandet med hela brädets tillstånd.
+     * Avkodar via ChessBoard.decode() och skickar till spelvyn.
+     * @param data 64 heltal separerade med mellanslag.
+     */
+    private void handleBoardState(String data){
+        int[][] newGrid = ChessBoard.decode(data);
+        if (newGrid != null){
+            ifGameView(v -> v.updateBoard(newGrid));
         }
-        gameView.addBoardRow(row);
     }
 
+    /**
+     * Hanterar INVALID-meddelandet, spelarens senaste drag avvisades.
+     * Visar felstatus och återställer spelarens tur.
+     */
     private void handleInvalid(){
         if (gameView == null) return;
         gameView.showStatus("Invalid move, try again!");
         gameView.resetTurn();
     }
 
+    /**
+     * Hanterar CHECKMATE-meddelandet och visar game over overlay.
+     * @param data Färgen på den vinnande spelaren.
+     */
     private void handleCheckmate(String data) {
         if (gameView == null) return;
         gameEnded = true;
@@ -284,6 +315,10 @@ public class ChessClient extends JFrame implements Runnable {
         }
     }
 
+    /**
+     * Hanterar MOVE_MADE-meddelandet och lägger till draget i historiken.
+     * @param data Algebraisk notation och spelarens färg, t.ex. "e2-e4 WHITE".
+     */
     private void handleMoveMade(String data){
         if (gameView == null) return;
         String[] moveParts   = data.split(" ");
@@ -292,16 +327,23 @@ public class ChessClient extends JFrame implements Runnable {
         gameView.addMoveToHistory(move, movedByWhite);
     }
 
+    /**
+     * Hanterar DISCONNECTED-meddelandet, motståndaren tappade koppling eller stängde programmet.
+     */
     private void handleDisconnected() {
         if (gameView == null || gameEnded) return;
         gameEnded = true;
         gameView.setGameOver("Game Over", "Opponent disconnected");
     }
 
+    /**
+     * Hanterar RESIGNED-meddelandet.
+     * @param data Färgen på den som resignerade: "WHITE" eller "BLACK".
+     */
     private void handleResigned(String data) {
         if (gameView == null) return;
         gameEnded = true;
-        boolean iWon = !data.equals(color); // data = color of who resigned
+        boolean iWon = !data.equals(color);
         if (iWon) {
             gameView.setGameOver("Victory!", "Opponent resigned");
         } else {
@@ -309,13 +351,34 @@ public class ChessClient extends JFrame implements Runnable {
         }
     }
 
+    /**
+     * Skickar RESIGN till servern.
+     * Servern sänder sedan RESIGNED till båda spelarna.
+     */
     public void sendResign() {
-        if (out != null) out.println(Protocol.RESIGN.name());
+        if (out != null){
+            out.println(Protocol.RESIGN.name());
+        }
     }
 
     /**
-     * Byter innehållet i fönstret till spelvyn.
-     * Kallas från Swing-tråden via invokeLater.
+     * Hanterar TIMEOUT_RESULT-meddelandet.
+     * En spelare fick slut på tid.
+     * @param data Färgen på den vinnande spelaren: "WHITE" eller "BLACK".
+     */
+    private void handleTimeoutResult(String data) {
+        if (gameView == null) return;
+        gameEnded = true;
+        boolean iWon = data.equals(color);
+        if (iWon) {
+            gameView.setGameOver("Victory!", "on time");
+        } else {
+            gameView.setGameOver("Defeat", "Time's up!");
+        }
+    }
+
+    /**
+     * Byter fönstrets innehåll till spelvyn och skickar READY till servern.
      */
     private void showGamePanel() {
         boolean isWhite = Protocol.WHITE.equals(color);
@@ -331,109 +394,51 @@ public class ChessClient extends JFrame implements Runnable {
         }
     }
 
-    private void showPromotionDialog(String square) {
-        SwingUtilities.invokeLater(() -> {
-            String[] codes = {"Q", "R", "B", "N"};
-            String[] names = {"Queen", "Rook", "Bishop", "Knight"};
-            // Sprite sheet column indices: King=0, Queen=1, Bishop=2, Knight=3, Rook=4, Pawn=5
-            int[] cols = {1, 4, 2, 3};
-            boolean isWhitePlayer = "WHITE".equals(color);
-            // Board square colors for button backgrounds
-            java.awt.Color lightSq = new java.awt.Color(240, 217, 181);
-            java.awt.Color darkSq  = new java.awt.Color(181, 136, 99);
-            java.awt.Color hoverBg = new java.awt.Color(247, 247, 105);
- 
-            JDialog dialog = new JDialog(this, "Pawn Promotion", true);
-            dialog.setLayout(new BorderLayout(0, 0));
- 
-            // Title label
-            JLabel title = new JLabel("Promote pawn at " + square + " — choose a piece", JLabel.CENTER);
-            title.setFont(new Font("SansSerif", Font.BOLD, 13));
-            title.setBorder(BorderFactory.createEmptyBorder(10, 10, 6, 10));
-            dialog.add(title, BorderLayout.NORTH);
- 
-            // Load sprite sheet
-            BufferedImage sheet = null;
-            try {
-                sheet = ImageIO.read(new File("Chess_Pieces_SpriteSheet.png"));
-            } catch (Exception ignored) {}
- 
-            JPanel buttonPanel = new JPanel(new GridLayout(1, 4, 4, 4));
-            buttonPanel.setBorder(BorderFactory.createEmptyBorder(6, 10, 10, 10));
-            final String[] chosen = {"Q"};
- 
-            for (int i = 0; i < codes.length; i++) {
-                final String code  = codes[i];
-                final String name  = names[i];
-                // Alternate light/dark square colors like a chess board
-                java.awt.Color sqColor = (i % 2 == 0) ? lightSq : darkSq;
- 
-                JButton btn = new JButton();
-                btn.setPreferredSize(new Dimension(90, 90));
-                btn.setBackground(sqColor);
-                btn.setOpaque(true);
-                btn.setBorderPainted(false);
-                btn.setFocusPainted(false);
-                btn.setToolTipText(name);
- 
-                // Add piece image if sprite sheet loaded
-                if (sheet != null) {
-                    int cellW = sheet.getWidth()  / 6;
-                    int cellH = sheet.getHeight() / 2;
-                    int sheetRow = isWhitePlayer ? 0 : 1;
-                    BufferedImage crop   = sheet.getSubimage(cols[i] * cellW, sheetRow * cellH, cellW, cellH);
-                    Image scaled = crop.getScaledInstance(72, 72, Image.SCALE_SMOOTH);
-                    btn.setIcon(new ImageIcon(scaled));
-                } else {
-                    // Fallback text if sprite sheet not found
-                    btn.setText(name);
-                    btn.setFont(new Font("SansSerif", Font.BOLD, 12));
-                }
- 
-                // Hover effect
-                btn.addMouseListener(new java.awt.event.MouseAdapter() {
-                    public void mouseEntered(java.awt.event.MouseEvent e) { btn.setBackground(hoverBg); }
-                    public void mouseExited(java.awt.event.MouseEvent e)  { btn.setBackground(sqColor); }
-                });
- 
-                btn.addActionListener(e -> {
-                    chosen[0] = code;
-                    dialog.dispose();
-                });
-                buttonPanel.add(btn);
-            }
- 
-            dialog.add(buttonPanel, BorderLayout.CENTER);
-            dialog.pack();
-            dialog.setResizable(false);
-            dialog.setLocationRelativeTo(this);
-            dialog.setDefaultCloseOperation(JDialog.DO_NOTHING_ON_CLOSE);
-            dialog.setVisible(true); // blocks until a button is clicked
- 
-            if (out != null) out.println(Protocol.PROMOTE_RESPONSE.name() + " " + chosen[0]);
-        });
+    /**
+     * Skickar spelarens val vid bondeförvandling till servern.
+     * @param pieceCode Pjäskoden: "Q", "R", "B" eller "N".
+     */
+    public void sendPromotionResponse(String pieceCode){
+        if (out != null){
+            out.println(Protocol.PROMOTE_RESPONSE.name() + " " + pieceCode);
+        }
     }
 
     /**
-     * Skickar ett drag till servern.
-     * @param fromRow Startrad
-     * @param fromCol Startkolumn
-     * @param toRow   Målrad
-     * @param toCol   Målkolumn
+     * Skickar ett drag till servern via Move.encode().
+     * @param move Draget att skicka.
      */
-    public void sendMove(int fromRow, int fromCol, int toRow, int toCol) {
+    public void sendMove(Move move) {
         if (out != null)
-            out.println(Protocol.MOVE + " " + fromRow + " " + fromCol + " " + toRow + " " + toCol);
+            out.println(move.encode());
     }
 
     /**
      * Skickar ett chattmeddelande till servern.
-     * @param text Meddelandetexten.
+     * Servern vidarebefordrar det till båda spelarna med avsändarens namn.
+     * @param text meddelandetexten.
      */
     public void sendChat(String text) {
-        if (out != null) out.println(Protocol.CHAT + " " + text);
+        if (out != null){
+            out.println(Protocol.CHAT.name() + " " + text);
+        }
     }
 
+    /**
+     * Skickar TIMEOUT till servern när spelarens tid tagit slut.
+     * Servern sänder sedan TIMEOUT_RESULT till båda spelarna.
+     */
+    public void sendTimeout() {
+        if (out != null){
+            out.println(Protocol.TIMEOUT.name());
+        }
+    }
+
+    /**
+     * Återgår till anslutningspanelen efter ett avslutat parti.
+     * Stänger socket och strömmar, nollställer tillstånd och visar anslutningsskärmen.
+     * Kallas av New Game knappen i game over overlayen.
+     */
     public void returnToConnectPanel() {
         running = false;
         gameView = null;
@@ -461,13 +466,13 @@ public class ChessClient extends JFrame implements Runnable {
             JOptionPane.showMessageDialog(this,
                 "Lost connection to server.",
                 "Disconnected", JOptionPane.ERROR_MESSAGE);
-            // Dialog is modal - this line only runs after the player clicks OK
             shutdown(1);
         });
     }
 
     /**
-     * Stänger ner klienten.
+     * Utför en säker nedstängning av applikationen genom att stänga strömmar,
+     * socketen och frigöra fönsterresurser.
      * @param status Exit-statuskod.
      */
     public void shutdown(int status) {

@@ -1,3 +1,13 @@
+/**
+ * Representerar schackbrädets tillstånd och innehåller spellogik.
+ * 
+ * Brädet lagras som ett 8x8 int-fält där varje värde representerar en pjäs eller ett tomt fält.
+ * 
+ * Klassen används på serversidan för auktoritativ regelvalidering och på
+ * klientsidan som en lokal kopia för att beräkna legala drag för UI-markeringar.
+ * 
+ * @author Chris Pilegård
+ */
 public class ChessBoard {
     
     public static final int EMPTY = 0;
@@ -18,16 +28,16 @@ public class ChessBoard {
  
     private int[][] grid = new int[8][8];
 
+    /**
+     * Skapar ett nytt schackbräde med startuppställning.
+     */
     public ChessBoard() {
         setupStartPosition();
     }
 
-    public ChessBoard(int[][] existingGrid) {
-        for (int r = 0; r < 8; r++) {
-            this.grid[r] = existingGrid[r].clone();
-        }
-    }
-
+    /**
+     * Placerar pjäserna i schackets standarduppställning.
+     */
     private void setupStartPosition() {
         grid[0][0] = WHITE_ROOK;   grid[0][1] = WHITE_KNIGHT; grid[0][2] = WHITE_BISHOP;
         grid[0][3] = WHITE_QUEEN;  grid[0][4] = WHITE_KING;   grid[0][5] = WHITE_BISHOP;
@@ -40,33 +50,42 @@ public class ChessBoard {
         for (int col = 0; col < 8; col++) grid[6][col] = BLACK_PAWN;
     }
 
+    /**
+     * Försöker utföra ett drag på brädet.
+     * Validerar pjästyp, ägarskap, rörelsereglar och att egna kungen inte
+     * hamnar i schack. Uppdaterar brädet permanent om draget är giltigt.
+     * @param fromRow Startrad (0-7).
+     * @param fromCol Startkolumn (0-7).
+     * @param toRow Målrad (0-7).
+     * @param toCol Målkolumn (0-7).
+     * @param isWhite True om vita gör draget.
+     * @return VALID, CHECK, CHECKMATE eller INVALID.
+     */
     public Protocol applyMove(int fromRow, int fromCol, int toRow, int toCol, boolean isWhite) {
-        int piece  = grid[fromRow][fromCol];
+        int piece = grid[fromRow][fromCol];
         int target = grid[toRow][toCol];
  
         if (piece == EMPTY) return Protocol.INVALID;
-        if (isWhite  && piece > WHITE_PAWN)  return Protocol.INVALID;
+        if (isWhite && piece > WHITE_PAWN)  return Protocol.INVALID;
         if (!isWhite && piece < BLACK_KING)  return Protocol.INVALID;
  
-        if (isWhite  && target != EMPTY && target <= WHITE_PAWN) return Protocol.INVALID;
+        if (isWhite && target != EMPTY && target <= WHITE_PAWN) return Protocol.INVALID;
         if (!isWhite && target != EMPTY && target >= BLACK_KING)  return Protocol.INVALID;
  
         if (!isValidMove(piece, fromRow, fromCol, toRow, toCol)) return Protocol.INVALID;
  
-        // Apply the move temporarily
-        grid[toRow][toCol]     = piece;
+        // Applicera draget tillfälligt
+        grid[toRow][toCol] = piece;
         grid[fromRow][fromCol] = EMPTY;
  
-        // If own king is now in check, undo and reject
+        // Om egna kungen nu är i schack - ångra och avvisa
         if (isKingInCheck(isWhite)) {
             grid[fromRow][fromCol] = piece;
             grid[toRow][toCol]     = target;
             return Protocol.INVALID;
         }
  
-        // Check if opponent is now in check or checkmate
         boolean opponentInCheck = isKingInCheck(!isWhite);
- 
         if (opponentInCheck) {
             if (hasNoLegalMoves(!isWhite)) return Protocol.CHECKMATE;
             return Protocol.CHECK;
@@ -77,6 +96,16 @@ public class ChessBoard {
         return Protocol.VALID;
     }
 
+    /**
+     * Kontrollerar om ett drag är giltigt för given pjästyp.
+     * Tar inte hänsyn till schack, det hanteras av applyMove.
+     * @param piece Pjästypen.
+     * @param fromRow Startrad.
+     * @param fromCol Startkolumn.
+     * @param toRow Målrad.
+     * @param toCol Målkolumn.
+     * @return True om rörelsen följer pjästypens regler.
+     */
     private boolean isValidMove(int piece, int fromRow, int fromCol, int toRow, int toCol) {
         int rowDiff = Math.abs(toRow - fromRow);
         int colDiff = Math.abs(toCol - fromCol);
@@ -106,6 +135,16 @@ public class ChessBoard {
         }
     }
 
+    /**
+     * Kontrollerar om ett bondedrag är giltigt.
+     * Hanterar enkelsteg, dubbelsteg från startrad och diagonalt slag.
+     * @param fromRow Startrad.
+     * @param fromCol Startkolumn.
+     * @param toRow Målrad
+     * @param toCol Målkolumn.
+     * @param isWhite True för vita bonden.
+     * @return True om bondrörelsen är giltig.
+     */
     private boolean isValidPawnMove(int fromRow, int fromCol, int toRow, int toCol, boolean isWhite) {
         int direction = isWhite ? 1 : -1;
         int startRow  = isWhite ? 1 : 6;
@@ -124,6 +163,15 @@ public class ChessBoard {
         return false;
     }
 
+    /**
+     * Kontrollerar om vägen är fri för en linjär rörelse (torn, löpare, dam).
+     * Kontrollerar alla rutor mellan start och mål, exklusive ändpunkterna.
+     * @param fromRow Startrad.
+     * @param fromCol Startkolumn.
+     * @param toRow Målrad.
+     * @param toCol Målkolumn.
+     * @return True om inga pjäser blockerar vägen.
+     */
     private boolean isPathClear(int fromRow, int fromCol, int toRow, int toCol) {
         int rowStep = Integer.signum(toRow - fromRow);
         int colStep = Integer.signum(toCol - fromCol);
@@ -137,14 +185,21 @@ public class ChessBoard {
         return true;
     }
 
+    /**
+     * Kontrollerar om den angivne spelarens kung är i schack.
+     * Söker igenom alla motståndarpjäser och testar om någon kan slå kungen.
+     * @param isWhite True för att kontrollera vit kung, false för svart.
+     * @return True om kungen är i schack.
+     */
     private boolean isKingInCheck(boolean isWhite) {
         int kingCode = isWhite ? WHITE_KING : BLACK_KING;
         int kingRow = -1, kingCol = -1;
  
-        for (int r = 0; r < 8; r++)
-            for (int c = 0; c < 8; c++)
+        for (int r = 0; r < 8; r++){
+            for (int c = 0; c < 8; c++){
                 if (grid[r][c] == kingCode) { kingRow = r; kingCol = c; }
- 
+            }
+        }
         if (kingRow == -1) return false;
  
         for (int r = 0; r < 8; r++) {
@@ -159,6 +214,13 @@ public class ChessBoard {
         return false;
     }
 
+    /**
+     * Kontrollerar om den angivne spelaren inte har några lagliga drag.
+     * Används för att avgöra schackmatt.
+     * Testar varje möjlig rörelse genom att tillfälligt applicera och ångra.
+     * @param isWhite True för att kontrollera vita, false för svarta.
+     * @return True om spelaren saknar lagliga drag.
+     */
     private boolean hasNoLegalMoves(boolean isWhite) {
         for (int fromRow = 0; fromRow < 8; fromRow++) {
             for (int fromCol = 0; fromCol < 8; fromCol++) {
@@ -172,18 +234,10 @@ public class ChessBoard {
                         if (fromRow == toRow && fromCol == toCol) continue;
  
                         int target = grid[toRow][toCol];
-                        if (isWhite  && target != EMPTY && target <= WHITE_PAWN) continue;
+                        if (isWhite && target != EMPTY && target <= WHITE_PAWN) continue;
                         if (!isWhite && target != EMPTY && target >= BLACK_KING) continue;
                         if (!isValidMove(piece, fromRow, fromCol, toRow, toCol)) continue;
- 
-                        // Try the move
-                        grid[toRow][toCol] = piece;
-                        grid[fromRow][fromCol] = EMPTY;
-                        boolean stillInCheck = isKingInCheck(isWhite);
-                        grid[fromRow][fromCol] = piece;
-                        grid[toRow][toCol] = target;
- 
-                        if (!stillInCheck) return false;
+                        if (isLegalMove(fromRow, fromCol, toRow, toCol, piece, isWhite)) return false;
                     }
                 }
             }
@@ -191,6 +245,15 @@ public class ChessBoard {
         return true;
     }
 
+    /**
+     * Returnerar alla lagliga målrutor för pjäsen på given position.
+     * Används av klienten för att rita gröna/röda markeringar på brädet.
+     * Filtrerar bort drag som lämnar egna kungen i schack.
+     * @param fromRow Startrad för pjäsen.
+     * @param fromCol Startkolumn för pjäsen.
+     * @param isWhite True om vita efterfrågar lagliga drag.
+     * @return Ett 8x8 boolean-fält där true innebär ett lagligt mål.
+     */
     public boolean[][] getLegalMoves(int fromRow, int fromCol, boolean isWhite) {
         boolean[][] legal = new boolean[8][8];
         int piece = grid[fromRow][fromCol];
@@ -207,20 +270,48 @@ public class ChessBoard {
                 if (isWhite  && target != EMPTY && target <= WHITE_PAWN) continue;
                 if (!isWhite && target != EMPTY && target >= BLACK_KING)  continue;
                 if (!isValidMove(piece, fromRow, fromCol, toRow, toCol)) continue;
- 
-                // Try the move to check it doesn't leave own king in check
-                grid[toRow][toCol]     = piece;
-                grid[fromRow][fromCol] = EMPTY;
-                boolean inCheck = isKingInCheck(isWhite);
-                grid[fromRow][fromCol] = piece;
-                grid[toRow][toCol]     = target;
- 
-                if (!inCheck) legal[toRow][toCol] = true;
+
+                if (isLegalMove(fromRow, fromCol, toRow, toCol, piece, isWhite)){
+                    legal[toRow][toCol] = true;
+                }
             }
         }
         return legal;
     }
 
+    /**
+     * Kontrollerar om ett specifikt drag är lagligt.
+     * Applicerar draget tillfälligt och kontrollerar om egna kungen är i schack.
+     * Ångrar draget innan metoden returnerar.
+     *
+     * @param fromRow Startrad.
+     * @param fromCol Startkolumn.
+     * @param toRow Målrad.
+     * @param toCol Målkolumn.
+     * @param piece Pjäsen som flyttas.
+     * @param isWhite True om det är vitas drag.
+     * @return True om draget är lagligt.
+     */
+    private boolean isLegalMove(int fromRow, int fromCol, int toRow, int toCol, int piece, boolean isWhite) {
+        int target = grid[toRow][toCol];
+        grid[toRow][toCol]     = piece;
+        grid[fromRow][fromCol] = EMPTY;
+        boolean inCheck = isKingInCheck(isWhite);
+        grid[fromRow][fromCol] = piece;
+        grid[toRow][toCol]     = target;
+        return !inCheck;
+    }
+
+    /**
+     * Kontrollerar om ett drag är en bondeförvandling.
+     * Kallas innan applyMove för att avgöra om PROMOTE_REQUEST ska skickas.
+     * @param fromRow Startrad.
+     * @param fromCol Startkolumn.
+     * @param toRow Målrad.
+     * @param toCol Målkolumn.
+     * @param isWhite True för vita bonden.
+     * @return True om en bonde når sista raden med detta drag.
+     */
     public boolean isPromotionMove(int fromRow, int fromCol, int toRow, int toCol, boolean isWhite) {
         int piece = grid[fromRow][fromCol];
         if (isWhite  && piece == WHITE_PAWN && toRow == 7) return true;
@@ -228,14 +319,25 @@ public class ChessBoard {
         return false;
     }
 
+    /**
+     * Tillämpar en bondeförvandling med vald pjästyp.
+     * Kallas efter att spelaren svarat på PROMOTE_REQUEST.
+     * Bonden ersätts med den valda pjäsen och resultatet utvärderas.
+     *
+     * @param fromRow Bondens startrad.
+     * @param fromCol Bondens startkolumn.
+     * @param toRow Målrad (sista raden).
+     * @param toCol Målkolumn.
+     * @param isWhite True om vita förvandlar.
+     * @param pieceCode Teckenkod för vald pjäs: 'Q', 'R', 'B' eller 'N'.
+     * @return VALID, CHECK, CHECKMATE eller INVALID.
+     */
     public Protocol applyPromotion(int fromRow, int fromCol, int toRow, int toCol, boolean isWhite, char pieceCode) {
         int target = grid[toRow][toCol];
  
-        // Move pawn and replace with chosen piece
         grid[fromRow][fromCol] = EMPTY;
         grid[toRow][toCol]     = charToPiece(pieceCode, isWhite);
  
-        // Check if own king is now in check - undo if so
         if (isKingInCheck(isWhite)) {
             grid[fromRow][fromCol] = isWhite ? WHITE_PAWN : BLACK_PAWN;
             grid[toRow][toCol]     = target;
@@ -251,6 +353,14 @@ public class ChessBoard {
         return Protocol.VALID;
     }
 
+    /**
+     * Omvandlar en teckenkod till ett pjäskonstantvärde.
+     * Används vid bondeförvandling. Okänd kod ger dam som standardval.
+     *
+     * @param code Teckenkod: 'Q', 'R', 'B' eller 'N'.
+     * @param isWhite True för vita pjäser.
+     * @return Pjäskonstanten för given färg och typ.
+     */
     private int charToPiece(char code, boolean isWhite) {
         switch (Character.toUpperCase(code)) {
             case 'Q': return isWhite ? WHITE_QUEEN  : BLACK_QUEEN;
@@ -261,11 +371,78 @@ public class ChessBoard {
         }
     }
 
+    /**
+     * Retrunerar pjäskod för akngiven position på brädet.
+     * @param row Rad
+     * @param col Kolumn.
+     * @return Pjäskod för angiven position.
+     */
+    public int getPieceAt(int row, int col) {
+        return grid[row][col];
+    }
+
+    /**
+     * Returnerar en kopia av brädets aktuella tillstånd.
+     *
+     * @return En kopia av grid-arrayen, 8x8 int.
+     */
     public int[][] getGrid() {
         int[][] copy = new int[8][8];
         for (int row = 0; row < 8; row++){
             copy[row] = grid[row].clone();
         }
         return copy;
+    }
+
+    /**
+     * Uppdaterar brädets tillstånd genom att kopiera ett inskickat int-fält.
+     * 
+     * @param newGrid Brädet som det aktuella brädet ska kopieras till.
+     */
+    public void setGrid(int[][] newGrid) {
+        for (int r = 0; r < 8; r++){
+            this.grid[r] = newGrid[r].clone();
+        }
+    }
+
+    /**
+     * Kodar brädets aktuella tillstånd.
+     * Format 64 heltal spelarade med mellanslag, börjar med rad 0 kolumn 0.
+     * @return
+     */
+    public String encode() {
+        StringBuilder sb = new StringBuilder();
+        for (int row = 0; row < 8; row++){
+            for (int column = 0; column < 8; column++){
+                if (sb.length() > 0){
+                    sb.append(" ");
+                }
+                sb.append(grid[row][column]);
+            }
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Avkodar en sträng till ett 8x8 int-fält.
+     * @param data Strängen att avkoda.
+     * @return Ett 8x8 int-fält med brädets tillstånd eller null vid fel.
+     */
+    public static int[][] decode(String data){
+        String[] numbers = data.split(" ");
+        if (numbers.length != 64) return null;
+
+        try {
+            int[][] newGrid = new int[8][8];
+            int i = 0;
+            for (int row = 0; row < 8; row++){
+                for (int column = 0; column < 8; column++){
+                    newGrid[row][column] = Integer.parseInt(numbers[i++]);
+                }
+            }
+            return newGrid;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 }

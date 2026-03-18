@@ -5,6 +5,13 @@ import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.net.Socket;
 
+/**
+ * Hanterar kommunikationen mellan klient och server, baserad på ClientHandler från uppgift 2.1.2.
+ * Varje ansluten spelare får en egen instans som körs i en separat tråd.
+ * Läser inkommande meddelanden och vidarebefordrar dem till den aktiva GameSession.
+ * 
+ * @author Chris Pilegård
+ */
 public class ChessClientHandler implements Runnable{
     
     private final Socket socket;
@@ -16,6 +23,12 @@ public class ChessClientHandler implements Runnable{
     private String playerName = "Unknown";
     private GameSession session = null;
 
+    /**
+     * Skapar en ny handler för en ansluten klient.
+     * Initierar strömmar och startar lyssnartråden.
+     * @param socket Socketanslutningen till klienten.
+     * @param server Referens till servern.
+     */
     public ChessClientHandler(Socket socket, ChessServer server){
         this.socket = socket;
         this.server = server;
@@ -24,6 +37,9 @@ public class ChessClientHandler implements Runnable{
         thread.start();
     }
 
+    /**
+     * Initierar in- och utströmmar med ISO-8859-1-kodning.
+     */
     private void setupStreams(){
         try {
             in = new BufferedReader(new InputStreamReader(socket.getInputStream(), "ISO-8859-1"));
@@ -33,14 +49,17 @@ public class ChessClientHandler implements Runnable{
         }
     }
 
+    /**
+     * Huvudloopen för klienttråden.
+     * Det första meddelandet som tas emot tolkas alltid som spelarens namn.
+     * Därefter vidarebefordras alla meddelanden till den aktiva GameSession.
+     * När anslutningen bryts städas resurser upp och servern notifieras.
+     */
     @Override
     public void run() {
         try {
-            // First message is always the player's name
             playerName = in.readLine();
             server.logMessage("Player joined: " + playerName);
- 
-            // Notify server name is known - triggers lobby pairing
             server.playerReady(this);
  
             String message;
@@ -50,7 +69,9 @@ public class ChessClientHandler implements Runnable{
                 }
             }
         } catch (Exception e) {
-            System.out.println("Handler exception: " + e.toString());
+            if (socket != null && !socket.isClosed()){
+                System.out.println("Handler exception: " + e.toString());
+            }
         }
  
         cleanup();
@@ -58,10 +79,17 @@ public class ChessClientHandler implements Runnable{
         if (session != null) session.playerDisconnected(this);
     }
 
+    /**
+     * Skickar ett meddelande till klienten.
+     * @param message Meddelandet att skicka.
+     */
     public void sendMessage(String message){
         if (out != null) out.println(message);
     }
 
+    /**
+     * Stänger alla nätverksresurser för denna handler.
+     */
     private void cleanup(){
         try {
             if (out != null) out.close();

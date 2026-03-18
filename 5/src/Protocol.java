@@ -1,10 +1,14 @@
+/**
+ * Defienerar alla meddelandetyper som används i kommunikationen mellan klient och server.
+ * 
+ * Konstanterna WHITE och BLACK används som data-del i meddelanden som rör färg.
+ * 
+ * @author Chris Pilegård
+ */
 public enum Protocol {
     // Server -> Client
     START ,
     WAITING,
-    BOARD_START,
-    BOARD_ROW,
-    BOARD_END,
     TURN,
     INVALID,
     CHECK, 
@@ -15,12 +19,15 @@ public enum Protocol {
     PROMOTE_REQUEST,
     RESIGNED,
     SERVER_CHAT,
+    TIMEOUT_RESULT,
+    BOARD_STATE,
 
     // Client -> Server
     MOVE,
     READY,
     PROMOTE_RESPONSE,
     RESIGN,
+    TIMEOUT,
 
     // Move results (internal)
     VALID;
