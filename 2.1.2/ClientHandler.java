@@ -57,7 +57,7 @@ public class ClientHandler implements Runnable{
 
     /**
      * Skickar ett meddelande till den klient som denna hanterare ansvarar för.
-     * @param sender Den socket som ursprungligen skickade meddelandet (för att visa användarens namn)
+     * @param sender Den socket som ursprungligen skickade meddelandet
      * @param message Själva meddelandet.
      */
     public void send(Socket sender, String message){
