@@ -133,7 +133,7 @@ public class ChessClient extends JFrame implements Runnable {
      */
     private void connect(JLabel statusLabel) {
         try {
-            socket = createSSLSocket(host, port);
+            socket = createSSLSocket();
             statusLabel.setText("Connected (SSL). Waiting for opponent...");
             setTitle("Chess - Connected (SSL) " + host + ":" + port);
         } catch (Exception sslEx) {
@@ -164,12 +164,10 @@ public class ChessClient extends JFrame implements Runnable {
 
     /**
      * Skapar en SSL-socket med klientens truststore.
-     * @param host Serverns adress.
-     * @param port Serverns port.
      * @return En ansluten SSLSocket.
      * @throws Exception om SSL-konfigurationen saknas eller anslutningen misslyckas.
      */
-    private SSLSocket createSSLSocket(String host, int port) throws Exception {
+    private SSLSocket createSSLSocket() throws Exception {
         SSLSocketFactory factory = (SSLSocketFactory) SSLSocketFactory.getDefault();
         return (SSLSocket) factory.createSocket(host, port);
     }
