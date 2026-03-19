@@ -61,9 +61,10 @@ public class ChessBoard {
      * @param isWhite True om vita gör draget.
      * @return VALID, CHECK, CHECKMATE eller INVALID.
      */
-    public Protocol applyMove(int fromRow, int fromCol, int toRow, int toCol, boolean isWhite) {
-        int piece = grid[fromRow][fromCol];
-        int target = grid[toRow][toCol];
+    public Protocol applyMove(Move move) {
+        int piece  = grid[move.getFromRow()][move.getFromColumn()];
+        int target = grid[move.getToRow()][move.getToColumn()];
+        boolean isWhite = move.movedByWhite();
  
         if (piece == EMPTY) return Protocol.INVALID;
         if (isWhite && piece > WHITE_PAWN)  return Protocol.INVALID;
@@ -72,16 +73,18 @@ public class ChessBoard {
         if (isWhite && target != EMPTY && target <= WHITE_PAWN) return Protocol.INVALID;
         if (!isWhite && target != EMPTY && target >= BLACK_KING)  return Protocol.INVALID;
  
-        if (!isValidMove(piece, fromRow, fromCol, toRow, toCol)) return Protocol.INVALID;
+        if (!isValidMove(piece, move.getFromRow(), move.getFromColumn(), move.getToRow(), move.getToColumn())){
+            return Protocol.INVALID;
+        }
  
         // Applicera draget tillfälligt
-        grid[toRow][toCol] = piece;
-        grid[fromRow][fromCol] = EMPTY;
+        grid[move.getToRow()][move.getToColumn()] = piece;
+        grid[move.getFromRow()][move.getFromColumn()] = EMPTY;
  
-        // Om egna kungen nu är i schack - ångra och avvisa
+        // Om egna kungen nu är i schack, ångra och avvisa
         if (isKingInCheck(isWhite)) {
-            grid[fromRow][fromCol] = piece;
-            grid[toRow][toCol]     = target;
+            grid[move.getFromRow()][move.getFromColumn()] = piece;
+            grid[move.getToRow()][move.getToColumn()]= target;
             return Protocol.INVALID;
         }
  
@@ -294,11 +297,11 @@ public class ChessBoard {
      */
     private boolean isLegalMove(int fromRow, int fromCol, int toRow, int toCol, int piece, boolean isWhite) {
         int target = grid[toRow][toCol];
-        grid[toRow][toCol]     = piece;
+        grid[toRow][toCol] = piece;
         grid[fromRow][fromCol] = EMPTY;
         boolean inCheck = isKingInCheck(isWhite);
         grid[fromRow][fromCol] = piece;
-        grid[toRow][toCol]     = target;
+        grid[toRow][toCol] = target;
         return !inCheck;
     }
 
@@ -312,10 +315,10 @@ public class ChessBoard {
      * @param isWhite True för vita bonden.
      * @return True om en bonde når sista raden med detta drag.
      */
-    public boolean isPromotionMove(int fromRow, int fromCol, int toRow, int toCol, boolean isWhite) {
-        int piece = grid[fromRow][fromCol];
-        if (isWhite  && piece == WHITE_PAWN && toRow == 7) return true;
-        if (!isWhite && piece == BLACK_PAWN && toRow == 0) return true;
+    public boolean isPromotionMove(Move move) {
+        int piece = grid[move.getFromRow()][move.getFromColumn()];
+        if (move.movedByWhite()  && piece == WHITE_PAWN && move.getToRow() == 7) return true;
+        if (!move.movedByWhite() && piece == BLACK_PAWN && move.getToRow() == 0) return true;
         return false;
     }
 
@@ -332,24 +335,24 @@ public class ChessBoard {
      * @param pieceCode Teckenkod för vald pjäs: 'Q', 'R', 'B' eller 'N'.
      * @return VALID, CHECK, CHECKMATE eller INVALID.
      */
-    public Protocol applyPromotion(int fromRow, int fromCol, int toRow, int toCol, boolean isWhite, char pieceCode) {
-        int target = grid[toRow][toCol];
+    public Protocol applyPromotion(Move move, char pieceCode) {
+        int target = grid[move.getToRow()][move.getToColumn()];
  
-        grid[fromRow][fromCol] = EMPTY;
-        grid[toRow][toCol]     = charToPiece(pieceCode, isWhite);
+        grid[move.getFromRow()][move.getFromColumn()] = EMPTY;
+        grid[move.getToRow()][move.getToColumn()] = charToPiece(pieceCode, move.movedByWhite());
  
-        if (isKingInCheck(isWhite)) {
-            grid[fromRow][fromCol] = isWhite ? WHITE_PAWN : BLACK_PAWN;
-            grid[toRow][toCol]     = target;
+        if (isKingInCheck(move.movedByWhite())) {
+            grid[move.getFromRow()][move.getFromColumn()] = move.movedByWhite() ? WHITE_PAWN : BLACK_PAWN;
+            grid[move.getToRow()][move.getToColumn()] = target;
             return Protocol.INVALID;
         }
  
-        boolean opponentInCheck = isKingInCheck(!isWhite);
+        boolean opponentInCheck = isKingInCheck(!move.movedByWhite());
         if (opponentInCheck) {
-            if (hasNoLegalMoves(!isWhite)) return Protocol.CHECKMATE;
+            if (hasNoLegalMoves(!move.movedByWhite())) return Protocol.CHECKMATE;
             return Protocol.CHECK;
         }
-        if (hasNoLegalMoves(!isWhite)) return Protocol.CHECKMATE;
+        if (hasNoLegalMoves(!move.movedByWhite())) return Protocol.CHECKMATE;
         return Protocol.VALID;
     }
 

@@ -104,20 +104,20 @@ public class GameSession {
             return;
         }
 
-        if (board.isPromotionMove(move.getFromRow(), move.getFromColumn(), move.getToRow(), move.getToColumn(), senderIsWhite)){
+        if (board.isPromotionMove(move)){
             pendingMove = move;
             pendingSender = sender;
             sender.sendMessage(Protocol.PROMOTE_REQUEST.name() + " " + Move.toSquare(move.getToRow(), move.getToColumn()));
             return;
         }
  
-        Protocol result = board.applyMove(move.getFromRow(), move.getFromColumn(), move.getToRow(), move.getToColumn(), senderIsWhite);
+        Protocol result = board.applyMove(move);
 
         if (result == Protocol.INVALID){
             sender.sendMessage(Protocol.INVALID.name());
             return;
         }
-        broadcastMoveResult(result, move, senderIsWhite);
+        broadcastMoveResult(result, move);
     }
 
     /**
@@ -131,25 +131,17 @@ public class GameSession {
  
         char pieceCode = data.trim().charAt(0);
         Move move = pendingMove;
-        boolean movedByWhite = pendingMove.movedByWhite();
 
         pendingMove = null;
         pendingSender = null;
 
-        Protocol result = board.applyPromotion(
-            move.getFromRow(),
-            move.getFromColumn(),
-            move.getToRow(),
-            move.getToColumn(),
-            movedByWhite,
-            pieceCode
-        );
+        Protocol result = board.applyPromotion(move, pieceCode);
 
         if (result == Protocol.INVALID) {
             sender.sendMessage(Protocol.INVALID.name());
             return;
         }
-        broadcastMoveResult(result, move, movedByWhite);
+        broadcastMoveResult(result, move);
     }
 
     /**
@@ -158,31 +150,22 @@ public class GameSession {
      * @param move Draget som gjordes.
      * @param movedByWhite true om vit gjorde draget.
      */
-    private void broadcastMoveResult(Protocol result, Move move, boolean movedByWhite){
-        switch (result) {
-            case VALID:
-                whiteTurn = !whiteTurn;
-                broadcastBoard();
-                broadcastMoveMade(move, movedByWhite);
-                broadcast(Protocol.TURN.name() + " " + (whiteTurn ? Protocol.WHITE : Protocol.BLACK));
-                break;
+    private void broadcastMoveResult(Protocol result, Move move){
+        if (result == Protocol.CHECKMATE) {
+            broadcastBoard();
+            broadcastMoveMade(move);
+            broadcast(Protocol.CHECKMATE.name() + " " + (move.movedByWhite() ? Protocol.WHITE : Protocol.BLACK));
+            return;
+        }
 
-            case CHECK:
-                whiteTurn = !whiteTurn;
-                broadcastBoard();
-                broadcastMoveMade(move, movedByWhite);
-                broadcast(Protocol.TURN.name() + " " + (whiteTurn ? Protocol.WHITE : Protocol.BLACK));
+        if (result == Protocol.VALID || result == Protocol.CHECK) {
+            whiteTurn = !whiteTurn;
+            broadcastBoard();
+            broadcastMoveMade(move);
+            broadcast(Protocol.TURN.name() + " " + (move.movedByWhite() ? Protocol.BLACK : Protocol.WHITE));
+            if (result == Protocol.CHECK) {
                 broadcast(Protocol.CHECK.name());
-                break;
-
-            case CHECKMATE:
-                broadcastBoard();
-                broadcastMoveMade(move, movedByWhite);
-                broadcast(Protocol.CHECKMATE.name() + " " + (movedByWhite ? Protocol.WHITE : Protocol.BLACK));
-                break;
-
-            default:
-                break;
+            }
         }
     }
 
@@ -191,8 +174,8 @@ public class GameSession {
      * @param move Det drag som gjordes.
      * @param movedByWhite True om vit gjorde draget.
      */
-    private void broadcastMoveMade(Move move, boolean movedByWhite) {
-        String color = movedByWhite ? Protocol.WHITE : Protocol.BLACK;
+    private void broadcastMoveMade(Move move) {
+        String color = move.movedByWhite() ? Protocol.WHITE : Protocol.BLACK;
         broadcast(Protocol.MOVE_MADE.name() + " " + move.toAlgebraic() + " " + color);
     }
 

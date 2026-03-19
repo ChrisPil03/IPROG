@@ -16,7 +16,7 @@ import javax.swing.SwingUtilities;
  * Serverklass baserad på serverklassen från uppgift 2.1.2.
  * Lyssnar efter inkommande anslutingar och parar ihop spelare i olika GameSessions.
  * 
- * Försöker starta med SSL/TLS baserad på uppgift 4.2.1,
+ * Försöker starta med SSL baserad på uppgift 4.2.1,
  * faller tillbaka på vanliga socket om keystore saknas eller SSL inte är tillgänglig.
  * 
  * @author Chris Pilegård

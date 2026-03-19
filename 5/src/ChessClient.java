@@ -22,9 +22,9 @@ import java.awt.event.WindowEvent;
  * Huvudklass för schackklienten baserad på Client från uppgift 2.1.1.
  * 
  * Hanterar hela klientens livscykel: anslutning till servern, lobby-väntan,
- * spelvy och återgång till anslutningsskärmen efter ett avslutat parti.
+ * direktiv till spelvyn och återgång till anslutningsskärmen efter ett avslutat parti.
  * 
- * Försöker ansluta med SSL/TLS baserad på uppgift 4.2.1, faller tillbaka på
+ * Försöker ansluta med SSL baserad på uppgift 4.2.1, faller tillbaka på
  * vanlig socket om truststore saknas eller SSL inte är tillgängligt.
  *
  * @author Chris Pilegård
@@ -86,7 +86,7 @@ public class ChessClient extends JFrame implements Runnable {
      */
     private void showConnectPanel() {
         setTitle("Chess - Connect");
-        setSize(420, 210);
+        setSize(450, 180);
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
 
@@ -94,18 +94,15 @@ public class ChessClient extends JFrame implements Runnable {
             public void windowClosing(WindowEvent e) { shutdown(0); }
         });
 
-        JPanel panel = new JPanel(new GridLayout(4, 2, 8, 8));
+        JPanel panel = new JPanel(new GridLayout(3, 2, 8, 8));
         panel.setBorder(javax.swing.BorderFactory.createEmptyBorder(20, 20, 20, 20));
 
         JTextField nameField = new JTextField();
-        JTextField portField = new JTextField(String.valueOf(port));
         connectBtn = new JButton("Find Match");
         JLabel statusLabel = new JLabel();
 
         panel.add(new JLabel("Your name:"));
         panel.add(nameField);
-        panel.add(new JLabel("Server port:"));
-        panel.add(portField);
         panel.add(new JLabel());
         panel.add(connectBtn);
         panel.add(new JLabel("Status:"));
@@ -117,16 +114,9 @@ public class ChessClient extends JFrame implements Runnable {
                 statusLabel.setText("Enter a name.");
                 return;
             }
-            int chosenPort;
-            try {
-                chosenPort = Integer.parseInt(portField.getText().trim());
-            } catch (NumberFormatException ex) {
-                statusLabel.setText("Invalid port number.");
-                return;
-            }
             connectBtn.setEnabled(false);
             statusLabel.setText("Connecting...");
-            connect(statusLabel, chosenPort);
+            connect(statusLabel);
         });
 
         setContentPane(panel);
@@ -141,16 +131,16 @@ public class ChessClient extends JFrame implements Runnable {
      * @param statusLabel Etiketten i anslutningsmaelen för statusuppdateringar.
      * @param chosenPort Porten att ansluta till.
      */
-    private void connect(JLabel statusLabel, int chosenPort) {
+    private void connect(JLabel statusLabel) {
         try {
-            socket = createSSLSocket(host, chosenPort);
+            socket = createSSLSocket(host, port);
             statusLabel.setText("Connected (SSL). Waiting for opponent...");
-            setTitle("Chess - Connected (SSL) " + host + ":" + chosenPort);
+            setTitle("Chess - Connected (SSL) " + host + ":" + port);
         } catch (Exception sslEx) {
             try {
-                socket = new Socket(host, chosenPort);
+                socket = new Socket(host, port);
                 statusLabel.setText("Connected. Waiting for opponent...");
-                setTitle("Chess - Connected to " + host + ":" + chosenPort);
+                setTitle("Chess - Connected to " + host + ":" + port);
             } catch (IOException plainEx) {
                 statusLabel.setText("Failed to connect: " + plainEx.getMessage());
                 if (connectBtn != null){
@@ -454,7 +444,6 @@ public class ChessClient extends JFrame implements Runnable {
         running = true;
         SwingUtilities.invokeLater(() -> {
             showConnectPanel();
-            setSize(420, 210);
         });
     }
 
