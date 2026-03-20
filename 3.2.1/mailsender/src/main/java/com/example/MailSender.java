@@ -18,7 +18,8 @@ import javax.mail.internet.InternetAddress;
 import javax.mail.internet.MimeMessage;
 
 /**
- * 
+ * Uppgift 3.2.1.
+ * Ett program för att skicka mail.
  * 
  * @author Chris Pilegård
  */
@@ -31,10 +32,17 @@ public class MailSender extends JFrame{
     private JTextField passwordField = new JTextField();
     private JTextArea messageArea = new JTextArea();
 
+    /**
+     * Programmets startpunkt.
+     * @param args KOmmandoradsargument.
+     */
     public static void main(String[] args){
         new MailSender();
     }
 
+    /**
+     * Skapar en ny MailSender-instans och initierar användargränssnittet.
+     */
     public MailSender(){
         setupUI();
     }
@@ -77,6 +85,10 @@ public class MailSender extends JFrame{
         setVisible(true);
     }
 
+    /**
+     * Validerar inmatningen, sätter upp en smtp-anslutning och skickar det angivna
+     * meddelandet till avsedd epostadress.
+     */
     private void sendMail(){
         String to = toField.getText().trim();
         String subject = subjectField.getText().trim();
@@ -96,10 +108,8 @@ public class MailSender extends JFrame{
         props.put("mail.smtp.port", port);
         props.put("mail.smtp.auth", "true");
         props.put("mail.smtp.ssl.enable", "true");
-
         props.put("mail.smtp.socketFactory.port", port);
         props.put("mail.smtp.socketFactory.class", "javax.net.ssl.SSLSocketFactory");
-
         props.put("mail.smtp.timeout", "5000");
         props.put("mail.smtp.connectiontimeout", "5000");
 
@@ -126,11 +136,12 @@ public class MailSender extends JFrame{
 
     }
 
+    /**
+     * Tömmer fälten "To", "Subject" samt meddelandeytan.
+     */
     private void clearFields(){
         toField.setText("");
         subjectField.setText("");
-        usernameField.setText("");
-        passwordField.setText("");
         messageArea.setText("");
     }
 
