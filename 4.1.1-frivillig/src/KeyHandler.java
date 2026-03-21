@@ -13,8 +13,6 @@ import javax.crypto.SecretKey;
  * En klass för att skapa, spara och ladda en hemlig nyckel.
  * Använder sig av kryptering-/dekrypterings-algorithmen AES-256.
  * 
- * Startas med: java KeyHandler <secretKey>
- * 
  * @author Chris Pilegård
  */
 public class KeyHandler {
@@ -24,7 +22,7 @@ public class KeyHandler {
     /**
      * Programmets startpunkt.
      * Skapar en hemlig nyckel och sparar den till angiven fil.
-     * @param args Kommandoradsarhument, argument 1: filsökväg för att spara hemliga nyckeln på.
+     * @param args Kommandoradsarhument, argument 0: filsökväg för att spara hemliga nyckeln på.
      */
     public static void main(String[] args){
         if (args.length != 1){
@@ -57,11 +55,11 @@ public class KeyHandler {
     }
 
     /**
-     * Sparar en nyckel på i en fil på angiven filsökväg.
+     * Sparar en nyckel i en fil på angiven filsökväg.
      * @param key Den nyckel som ska sparas.
      * @param keyFilePath Sökvägen till filen som nyckeln ska sparas på.
      */
-    private static void saveKey(Key key, String keyFilePath){
+    public static void saveKey(Key key, String keyFilePath){
         try {
             ObjectOutputStream oos = new ObjectOutputStream(new FileOutputStream(keyFilePath));
             oos.writeObject(key);

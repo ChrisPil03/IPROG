@@ -15,8 +15,6 @@ import javax.crypto.SecretKey;
  * Uppgift 4.1.1.
  * Dekrypterar en AES-256-krypterad fil med hjälp av en hemlig nyckel lagrad på fil.
  * 
- * Startas med: java DecryptHandler <encryptedData> <secretKey> <decryptedData>
- * 
  * @author Chris Pilegård
  */
 public class DecryptHandler {

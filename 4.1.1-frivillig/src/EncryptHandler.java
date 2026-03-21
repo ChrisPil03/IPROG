@@ -15,8 +15,6 @@ import javax.crypto.SecretKey;
  * Uppgift 4.1.1.
  * En klass för att kryptera godtyckliga filer med AES-256 med hjälp av en hemlig nyckel på fil.
  * 
- * Startas med: java EncryptHandler <data> <secretKey> <encryptedData>
- * 
  * @author Chris Pilegård
  */
 public class EncryptHandler {
