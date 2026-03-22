@@ -16,8 +16,8 @@ import javax.crypto.SecretKey;
  * @author Chris Pilegård
  */
 public class KeyHandler {
-    static final String algorithm = "AES";
-    static final int keyLength = 256;
+    private static final String algorithm = "AES";
+    private static final int keyLength = 256;
 
     /**
      * Programmets startpunkt.

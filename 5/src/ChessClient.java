@@ -248,6 +248,7 @@ public class ChessClient extends JFrame implements Runnable {
 
     /**
      * Hjälpmetod som kör en åtgärd på gameView om den inte är null.
+     * Fick hjälp av AI i hur att jag kunde göra detta.
      * @param action Åtgärdet att utföra på gameView.
      */
     private void ifGameView(Consumer<GameView> action) {

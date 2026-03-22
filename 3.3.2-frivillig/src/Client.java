@@ -10,7 +10,8 @@ import java.awt.event.WindowEvent;
 import javax.swing.JFrame;
 
 /**
- * Uppgift 3.3.1.
+ * Uppgift 3.3.1. Gjord tillsammans med uppgift 3.3.2 och enbart testad lokalt.
+ * 
  * Ett trådat RMI-klientsideprogram som använder metoder ur en RMI-Server för att lägga till, pausa
  * och rita ut bollar i ett användargränssnitt.
  * @author Chris Pilegård.
@@ -23,6 +24,7 @@ public class Client extends JFrame implements Runnable{
     private int yLimit = 500;
     private int maxRadius = 70;
     private Vector<Integer> ballsRaw = new Vector<>();
+    private boolean running = true;
 
     /**
      * Programmets startpunkt, behöver host som ett argument för att starta.
@@ -71,7 +73,7 @@ public class Client extends JFrame implements Runnable{
      */
     @Override
     public void run(){
-        while (true){
+        while (running){
             Vector<Integer> ballsRawTmp = null;
 
             try {
@@ -123,6 +125,7 @@ public class Client extends JFrame implements Runnable{
      * @param status Avslutstatus.
      */
     private void shutdown(int status){
+        running = false;
         dispose();
         System.exit(status);
     }

@@ -210,9 +210,5 @@ public class Server extends JFrame implements Runnable {
         public void windowClosing(WindowEvent e){
             Server.this.shutdown(0);
         }
-
-        public void windowClosed(WindowEvent e){
-            System.exit(1);
-        }
     }
 }

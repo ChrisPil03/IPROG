@@ -1,4 +1,5 @@
 # SQL Guestbook — Instructions
+# Note: This README was generated with AI assistance (Claude) based on my instructions.
 
 --------- Description -----------
 

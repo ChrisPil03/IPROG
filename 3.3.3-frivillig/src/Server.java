@@ -74,7 +74,7 @@ public class Server extends UnicastRemoteObject implements RemoteServer{
      * Om bollarna är inaktiva sätts de till aktiva.
      */
     @Override
-    public void pauseBalls() throws RemoteException {
+    public synchronized void pauseBalls() throws RemoteException {
         for (int i = 0; i < balls.size(); i++){
             balls.elementAt(i).active = balls.elementAt(i).active ? false : true;
         }

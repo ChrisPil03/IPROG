@@ -18,7 +18,7 @@ import javax.crypto.SecretKey;
  * @author Chris Pilegård
  */
 public class EncryptHandler {
-    static final String algorithm = "AES/ECB/PKCS5Padding";
+    private static final String algorithm = "AES/ECB/PKCS5Padding";
 
     /**
      * Programmets startpunkt.

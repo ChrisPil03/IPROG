@@ -6,6 +6,8 @@
  * Klassen används på serversidan för auktoritativ regelvalidering och på
  * klientsidan som en lokal kopia för att beräkna legala drag för UI-markeringar.
  * 
+ * Tog hjälp av Youtube video och Claude AI för att förstå och lösa rörelsereglerna för alla pjäser.
+ * 
  * @author Chris Pilegård
  */
 public class ChessBoard {
@@ -39,26 +41,36 @@ public class ChessBoard {
      * Placerar pjäserna i schackets standarduppställning.
      */
     private void setupStartPosition() {
-        grid[0][0] = WHITE_ROOK;   grid[0][1] = WHITE_KNIGHT; grid[0][2] = WHITE_BISHOP;
-        grid[0][3] = WHITE_QUEEN;  grid[0][4] = WHITE_KING;   grid[0][5] = WHITE_BISHOP;
-        grid[0][6] = WHITE_KNIGHT; grid[0][7] = WHITE_ROOK;
-        for (int col = 0; col < 8; col++) grid[1][col] = WHITE_PAWN;
+        grid[0][0] = WHITE_ROOK;
+        grid[0][1] = WHITE_KNIGHT;
+        grid[0][2] = WHITE_BISHOP;
+        grid[0][3] = WHITE_QUEEN; 
+        grid[0][4] = WHITE_KING;   
+        grid[0][5] = WHITE_BISHOP;
+        grid[0][6] = WHITE_KNIGHT; 
+        grid[0][7] = WHITE_ROOK;
+        for (int col = 0; col < 8; col++){
+            grid[1][col] = WHITE_PAWN;
+        } 
  
-        grid[7][0] = BLACK_ROOK;   grid[7][1] = BLACK_KNIGHT; grid[7][2] = BLACK_BISHOP;
-        grid[7][3] = BLACK_QUEEN;  grid[7][4] = BLACK_KING;   grid[7][5] = BLACK_BISHOP;
-        grid[7][6] = BLACK_KNIGHT; grid[7][7] = BLACK_ROOK;
-        for (int col = 0; col < 8; col++) grid[6][col] = BLACK_PAWN;
+        grid[7][0] = BLACK_ROOK;   
+        grid[7][1] = BLACK_KNIGHT; 
+        grid[7][2] = BLACK_BISHOP;
+        grid[7][3] = BLACK_QUEEN;  
+        grid[7][4] = BLACK_KING;   
+        grid[7][5] = BLACK_BISHOP;
+        grid[7][6] = BLACK_KNIGHT; 
+        grid[7][7] = BLACK_ROOK;
+        for (int col = 0; col < 8; col++){
+            grid[6][col] = BLACK_PAWN;
+        } 
     }
 
     /**
      * Försöker utföra ett drag på brädet.
      * Validerar pjästyp, ägarskap, rörelsereglar och att egna kungen inte
      * hamnar i schack. Uppdaterar brädet permanent om draget är giltigt.
-     * @param fromRow Startrad (0-7).
-     * @param fromCol Startkolumn (0-7).
-     * @param toRow Målrad (0-7).
-     * @param toCol Målkolumn (0-7).
-     * @param isWhite True om vita gör draget.
+     * @param move det drag som ska appliceras.
      * @return VALID, CHECK, CHECKMATE eller INVALID.
      */
     public Protocol applyMove(Move move) {
@@ -151,8 +163,8 @@ public class ChessBoard {
     private boolean isValidPawnMove(int fromRow, int fromCol, int toRow, int toCol, boolean isWhite) {
         int direction = isWhite ? 1 : -1;
         int startRow  = isWhite ? 1 : 6;
-        int rowDiff   = toRow - fromRow;
-        int colDiff   = Math.abs(toCol - fromCol);
+        int rowDiff = toRow - fromRow;
+        int colDiff = Math.abs(toCol - fromCol);
  
         if (colDiff == 0) {
             if (grid[toRow][toCol] != EMPTY) return false;
@@ -308,11 +320,7 @@ public class ChessBoard {
     /**
      * Kontrollerar om ett drag är en bondeförvandling.
      * Kallas innan applyMove för att avgöra om PROMOTE_REQUEST ska skickas.
-     * @param fromRow Startrad.
-     * @param fromCol Startkolumn.
-     * @param toRow Målrad.
-     * @param toCol Målkolumn.
-     * @param isWhite True för vita bonden.
+     * @param move det drag som ska kontrolleras för en bondeförvandling.
      * @return True om en bonde når sista raden med detta drag.
      */
     public boolean isPromotionMove(Move move) {
@@ -327,11 +335,7 @@ public class ChessBoard {
      * Kallas efter att spelaren svarat på PROMOTE_REQUEST.
      * Bonden ersätts med den valda pjäsen och resultatet utvärderas.
      *
-     * @param fromRow Bondens startrad.
-     * @param fromCol Bondens startkolumn.
-     * @param toRow Målrad (sista raden).
-     * @param toCol Målkolumn.
-     * @param isWhite True om vita förvandlar.
+     * @param move det mdrag som bondeförvandlingen ingår i.
      * @param pieceCode Teckenkod för vald pjäs: 'Q', 'R', 'B' eller 'N'.
      * @return VALID, CHECK, CHECKMATE eller INVALID.
      */
@@ -366,11 +370,11 @@ public class ChessBoard {
      */
     private int charToPiece(char code, boolean isWhite) {
         switch (Character.toUpperCase(code)) {
-            case 'Q': return isWhite ? WHITE_QUEEN  : BLACK_QUEEN;
-            case 'R': return isWhite ? WHITE_ROOK   : BLACK_ROOK;
+            case 'Q': return isWhite ? WHITE_QUEEN : BLACK_QUEEN;
+            case 'R': return isWhite ? WHITE_ROOK : BLACK_ROOK;
             case 'B': return isWhite ? WHITE_BISHOP : BLACK_BISHOP;
             case 'N': return isWhite ? WHITE_KNIGHT : BLACK_KNIGHT;
-            default:  return isWhite ? WHITE_QUEEN  : BLACK_QUEEN;
+            default: return isWhite ? WHITE_QUEEN : BLACK_QUEEN;
         }
     }
 

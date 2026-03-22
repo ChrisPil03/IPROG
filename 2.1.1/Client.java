@@ -77,8 +77,7 @@ public class Client extends JFrame implements Runnable{
     }
 
     /**
-     * Initierar det grafiska användargränssnittet, konfigurerar fönsterinställningar
-     * och lägger till händelselyssnare för komponenterna.
+     * Initierar det grafiska användargränssnittet, konfigurerar fönsterinställningar och lägger till händelselyssnare.
      */
     private void setupUI(){
         inputField.addActionListener(new L2());
@@ -186,10 +185,6 @@ public class Client extends JFrame implements Runnable{
     class L1 extends WindowAdapter{
         public void windowClosing(WindowEvent e){
             Client.this.shutdown(0);
-        }
-
-        public void windowClosed(WindowEvent e){
-            System.exit(1);
         }
     }
 

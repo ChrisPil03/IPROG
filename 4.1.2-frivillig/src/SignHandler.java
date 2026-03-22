@@ -16,8 +16,8 @@ import java.security.SignatureException;
  * @author Chris Pilegård
  */
 public class SignHandler {
-    private static String provider = "SUN";
-    private static String signatureAlgorithm = "SHA256withDSA";
+    private static final String provider = "SUN";
+    private static final String signatureAlgorithm = "SHA256withDSA";
 
     /**
      * Programmets startpunkt.

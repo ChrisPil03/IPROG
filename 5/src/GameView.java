@@ -39,10 +39,13 @@ import java.awt.event.MouseEvent;
  * 
  * Håller en lokal kopia av brädtillståndet för att uppdatera UI beroende på drag som kan göras/inte göras.
  * 
+ * Majoriteten av UI:t har skapats med assistans av Claude AI för att förbättra mitt orginellt enkla UI.
+ * 
  * @author Chris Pilegård
  */
 public class GameView extends JPanel{
     
+    // RGB-värden för alla färger är framtaget av AI med mina angivelser.
     private static final int SQUARE_SIZE = 64;
     private static final Color LIGHT = new Color(240, 217,181);
     private static final Color DARK = new Color(181, 136, 99);
@@ -145,26 +148,34 @@ public class GameView extends JPanel{
         boardGrid.setOpaque(false);
  
         if (isWhite) {
-            for (int row = 7; row >= 0; row--)
-                for (int col = 0; col < 8; col++)
+            for (int row = 7; row >= 0; row--){
+                for (int col = 0; col < 8; col++){
                     boardGrid.add(createSquare(row, col));
+                }
+            }
+
         } else {
-            for (int row = 0; row < 8; row++)
-                for (int col = 7; col >= 0; col--)
+            for (int row = 0; row < 8; row++){
+                for (int col = 7; col >= 0; col--){
                     boardGrid.add(createSquare(row, col));
+                }
+            }
+
         }
  
         JPanel scalingBoard = new JPanel(null) {
             @Override
             public void doLayout() {
                 int size = Math.min(getWidth(), getHeight());
-                int x    = (getWidth()  - size) / 2;
-                int y    = (getHeight() - size) / 2;
+                int x = (getWidth() - size) / 2;
+                int y = (getHeight() - size) / 2;
                 boardGrid.setBounds(x, y, size, size);
                 int sq = size / 8;
-                for (int r = 0; r < 8; r++)
-                    for (int c = 0; c < 8; c++)
+                for (int r = 0; r < 8; r++){
+                    for (int c = 0; c < 8; c++){
                         squares[r][c].setCurrentSize(sq);
+                    }
+                }
             }
         };
         scalingBoard.setBackground(LABEL_BG);
@@ -173,8 +184,9 @@ public class GameView extends JPanel{
         boardLayeredPane = new JLayeredPane() {
             @Override
             public void doLayout() {
-                for (java.awt.Component c : getComponents())
+                for (java.awt.Component c : getComponents()){
                     c.setBounds(0, 0, getWidth(), getHeight());
+                }
             }
         };
         boardLayeredPane.add(scalingBoard, JLayeredPane.DEFAULT_LAYER);
@@ -427,6 +439,9 @@ public class GameView extends JPanel{
      * Visar bondeförvandlingsdialogen med pjäsbilder som klickbara knappar.
      * Skickar spelarens val till servern via ChessClient.sendPromotionResponse().
      * Kallas från ChessClient när ett PROMOTE_REQUEST-meddelande tas emot.
+     * 
+     * Skapad med hjälp av Claude AI.
+     * 
      * @param square Målrutan i algebraisk notation, t.ex. "e8".
      */
     public void showPromotionDialog(String square) {
@@ -470,7 +485,7 @@ public class GameView extends JPanel{
                     int cellW = spriteSheet.getWidth()  / 6;
                     int cellH = spriteSheet.getHeight() / 2;
                     int sheetRow = isWhite ? 0 : 1;
-                    BufferedImage crop   = spriteSheet.getSubimage(cols[i] * cellW, sheetRow * cellH, cellW, cellH);
+                    BufferedImage crop = spriteSheet.getSubimage(cols[i] * cellW, sheetRow * cellH, cellW, cellH);
                     Image scaled = crop.getScaledInstance(72, 72, Image.SCALE_SMOOTH);
                     btn.setIcon(new ImageIcon(scaled));
                 } else {
@@ -577,6 +592,7 @@ public class GameView extends JPanel{
      * Overlayen innehåller titel, anledning och en "New Game"-knapp som
      * återgår till anslutningsskärmen via ChessClient.returnToConnectPanel().
      * Skalas automatiskt med fönstrets storlek via en ComponentListener.
+     * 
      * @param title Stro text, t.ex. "Victory!".
      * @param reason Liten text, t.ex. "by Checkmate".
      */
@@ -844,6 +860,8 @@ public class GameView extends JPanel{
          * och koordinatbeteckningar i angiven ordning.
          * Koordinatteckensnittet skalas med rutans aktuella storlek.
          *
+         * Skapad med hjälp av Claude AI.
+         * 
          * @param g  Graphics-kontexten.
          */
         @Override

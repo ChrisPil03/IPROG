@@ -204,10 +204,6 @@ public class Client extends JFrame implements Runnable{
         public void windowClosing(WindowEvent e){
             Client.this.shutdown(0);
         }
-
-        public void windowClosed(WindowEvent e){
-            System.exit(1);
-        }
     }
 
     /**

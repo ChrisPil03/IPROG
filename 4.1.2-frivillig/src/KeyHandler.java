@@ -19,10 +19,10 @@ import java.security.SecureRandom;
  * @author Chris Pilegård
  */
 public class KeyHandler {
-    private static String provider = "SUN";
-    private static String keyPairAlgorithm = "DSA";
-    private static String secureRandomAlgorithm = "SHA1PRNG";
-    private static int keySize = 1024;
+    private static final String provider = "SUN";
+    private static final String keyPairAlgorithm = "DSA";
+    private static final String secureRandomAlgorithm = "SHA1PRNG";
+    private static final int keySize = 1024;
 
     /**
      * Programmets startpunkt.

@@ -4,6 +4,8 @@ import java.util.Vector;
 
 /**
  * Ett interface som utökar Remote för en remote server.
+ * 
+ * @author Chris Pilegård
  */
 public interface RemoteServer extends Remote{
     public void addBall() throws RemoteException;

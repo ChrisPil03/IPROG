@@ -1,9 +1,9 @@
 import java.util.regex.Pattern;
 
 /**
- * Hjälpklass för HTML-sanering.'
+ * Hjälpklass för HTML-sanering.
  * 
- * @author Chris Pilegård'
+ * @author Chris Pilegård
  */
 public class HtmlUtility {
     private static final Pattern HTML_PATTERN = Pattern.compile("<.*?>");

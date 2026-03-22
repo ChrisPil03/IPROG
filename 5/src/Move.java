@@ -63,6 +63,7 @@ public class Move {
     /**
      * Omvandlar draget till algebraisk notation för draghistoriken.
      * Exempel: fromRow=1, fromColumn=4 och toRow=3, toColumn=4 ger "e2-e4".
+     * Tog hjälp av Claude AI för att skapa och förstå denna metod.
      * @return Strängen i format "e2-e4".
      */
     public String toAlgebraic(){
@@ -72,6 +73,7 @@ public class Move {
     /**
      * Omvandlar ett rad/kolumn-index till algebraisk notation för en ruta.
      * Exempel: rad=0, kolumn=4 ger "e1".
+     * Tog hjälp av Claude AI för att skapa och förstå denna metod.
      * @param row Rad (0-7).
      * @param column Kolumn (0-7).
      * @return Rutans algebraiska beteckning, t.ex. "e4".

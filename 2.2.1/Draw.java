@@ -65,6 +65,7 @@ public class Draw extends JFrame {
         JPanel controls = new JPanel();
 
         // Knapp för färgval
+        // Skapades med hjälp av Claude AI.
         JButton colorButton = new JButton("Choose color");
         colorButton.addActionListener(e -> {
             Color selected = JColorChooser.showDialog(this, "Select Brush Color", paper.getCurrentColor());
@@ -74,6 +75,7 @@ public class Draw extends JFrame {
         });
 
         // Slider för penselstorlek
+        // Skapades med hjälp av Claude AI.
         JSlider sizeSlider = new JSlider(1, 20, 4);
         sizeSlider.setMajorTickSpacing(5);
         sizeSlider.setPaintTicks(true);
@@ -121,10 +123,6 @@ public class Draw extends JFrame {
     class L1 extends WindowAdapter{
         public void windowClosing(WindowEvent e){
             Draw.this.shutdown(0);
-        }
-
-        public void windowClosed(WindowEvent e){
-            System.exit(1);
         }
     }
 }

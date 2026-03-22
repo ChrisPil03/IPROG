@@ -6,7 +6,7 @@ import java.util.Vector;
 import java.rmi.registry.LocateRegistry;
 
 /**
- * Uppgift 3.3.2.
+ * Uppgift 3.3.2. Gjord tillsammans med uppgift 3.3.1 och enbart testad lokalt med den klienten.
  * En remote serverklass som hanterar bollar.
  * 
  * @author Chris Pilegård.
@@ -62,7 +62,7 @@ public class Server extends UnicastRemoteObject implements RemoteServer{
      * Om bollarna är inaktiva sätts de till aktiva.
      */
     @Override
-    public void pauseBalls() throws RemoteException {
+    public synchronized void pauseBalls() throws RemoteException {
         for (int i = 0; i < balls.size(); i++){
             balls.elementAt(i).active = balls.elementAt(i).active ? false : true;
         }

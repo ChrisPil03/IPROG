@@ -225,9 +225,5 @@ public class SQLGuestbook extends JFrame{
         public void windowClosing(WindowEvent e){
             SQLGuestbook.this.shutdown(0);
         }
-
-        public void windowClosed(WindowEvent e){
-            System.exit(1);
-        }
     }
 }
